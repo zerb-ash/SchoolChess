@@ -5,6 +5,7 @@ import { extractToken } from '../routes/auth.js';
 import { sessionStore } from '../auth/session.js';
 import type { IUserRepository } from '../auth/user-repository.js';
 import { PositionEvaluator, ReviewService, Job } from './service.js';
+import { CLASS_KEYS } from '@schoolchess/game-review';
 
 const SubmitSchema = z.union([
   z.object({ gameId: z.string().min(1).max(80) }),
@@ -22,6 +23,20 @@ export async function reviewRoutes(app: FastifyInstance, repo: IUserRepository, 
     const session = token ? sessionStore.getSession(token) : null;
     if (!session) { reply.code(401).send({ error: 'AUTH_REQUIRED', message: 'Sign in to use Game Review.' }); return null; }
     return session;
+  };
+
+  // Count each finished review of a stored game once per player (the repo de-duplicates per game and colour).
+  const counted = new Set<string>();
+  const countStats = async (job: Job, userId: string) => {
+    const color = job.meta.playerColor;
+    if (job.status !== 'done' || !job.result || !job.meta.gameId || !color || !repo.recordReviewStats) return;
+    const key = `${job.meta.gameId}:${userId}`;
+    if (counted.has(key)) return;
+    counted.add(key);
+    try {
+      const side = job.result.summary[color];
+      await repo.recordReviewStats(userId, job.meta.gameId, color, CLASS_KEYS.map((k) => side.counts[k] ?? 0), side.accuracy);
+    } catch { counted.delete(key); }
   };
 
   const view = (job: Job, userId: string) => {
@@ -77,6 +92,7 @@ export async function reviewRoutes(app: FastifyInstance, repo: IUserRepository, 
 
     const { job, error } = service.submit(session.userId, canon, meta);
     if (error || !job) return reply.code(error?.code ?? 500).send({ error: 'REVIEW_REFUSED', message: error?.message ?? 'Could not start review' });
+    await countStats(job, session.userId);
     return reply.send(view(job, session.userId));
   });
 
@@ -85,6 +101,7 @@ export async function reviewRoutes(app: FastifyInstance, repo: IUserRepository, 
     if (!session) return;
     const job = service.get((req.params as { id: string }).id);
     if (!job || job.userId !== session.userId) return reply.code(404).send({ error: 'NOT_FOUND', message: 'Review not found (it may have expired).' });
+    await countStats(job, session.userId);
     return reply.send(view(job, session.userId));
   });
 

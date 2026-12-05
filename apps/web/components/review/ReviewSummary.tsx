@@ -37,11 +37,6 @@ export const ReviewSummary: React.FC<{
           </div>
         ))}
       </div>
-      <div className="grid grid-cols-[1fr_auto_1fr] items-center text-xs gap-3">
-        <div className="font-mono font-bold text-parchment-100 text-base">{w.rating}</div>
-        <div className="text-center text-parchment-500 uppercase tracking-wider text-[10px]">Game Rating</div>
-        <div className="font-mono font-bold text-parchment-100 text-base text-right">{b.rating}</div>
-      </div>
       {review.opening && (
         <div className="text-[11px] text-parchment-400 text-center">
           <span className="text-brass-400 font-mono">{review.opening.eco}</span> · {review.opening.name}
@@ -50,7 +45,7 @@ export const ReviewSummary: React.FC<{
       <button onClick={onStart} className="w-full py-3 rounded-xl bg-gradient-to-r from-brass-600 to-brass-500 hover:from-brass-500 hover:to-brass-400 active:scale-95 text-wood-950 font-serif font-bold text-sm uppercase tracking-wider transition-all shadow-[0_0_20px_rgba(197,168,88,0.3)] cursor-pointer">
         Start Review
       </button>
-      <p className="text-[10px] text-parchment-600 text-center font-mono">{review.engine.replace(/\s*\(VPS\)/i, '')} · depth {review.depth}</p>
+      <p className="text-[10px] text-parchment-600 text-center font-mono">{review.engine.replace(/\s*\(VPS\)/i, '')} · {review.depth && review.depth >= 1000 ? `up to ${Math.round(review.depth / 1000)}k nodes per move` : `depth ${review.depth}`}</p>
     </div>
   );
 };

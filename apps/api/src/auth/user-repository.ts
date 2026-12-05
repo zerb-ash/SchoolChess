@@ -12,6 +12,11 @@ export interface UserRecord {
   avatarUrl?: string;
   views?: number;
   lastSeenAt?: Date;
+  /**
+   * Game Review totals, packed to stay tiny (~40 bytes per user, no extra files):
+   * [reviewedGames, accuracySum x10, then one counter per class in CLASS_KEYS order]
+   */
+  rv?: number[];
 }
 
 export interface UserRatingSummary {
@@ -42,6 +47,8 @@ export interface CompletedGameRecord {
   accuracyWhite?: number;
   accuracyBlack?: number;
   finalFen?: string;
+  /** Which players' reviews are already counted in their totals: bit 1 = white, bit 2 = black. */
+  rv?: number;
   /** SAN move list from the standard start position (used by Game Review). */
   moves?: string[];
   playedAt: Date;
@@ -67,6 +74,8 @@ export interface IUserRepository {
   getUserGames?(userId: string): Promise<CompletedGameRecord[]>;
   getAllGames?(): Promise<CompletedGameRecord[]>;
   updateLastSeen?(userId: string, date: Date): Promise<void>;
+  /** Adds one reviewed game to the player's totals; returns false if that game was already counted. */
+  recordReviewStats?(userId: string, gameId: string, color: 'w' | 'b', counts: number[], accuracy: number): Promise<boolean>;
 }
 
 export class PostgresUserRepository implements IUserRepository {
@@ -351,6 +360,22 @@ export class InMemoryUserRepository implements IUserRepository {
     return [...this.games];
   }
 
+  async recordReviewStats(userId: string, gameId: string, color: 'w' | 'b', counts: number[], accuracy: number): Promise<boolean> {
+    const game = this.games.find((g) => g.id === gameId);
+    const user = this.users.get(userId);
+    if (!game || !user) return false;
+    const bit = color === 'w' ? 1 : 2;
+    if (((game.rv ?? 0) & bit) !== 0) return false;
+    game.rv = (game.rv ?? 0) | bit;
+    const rv = user.rv && user.rv.length === 2 + counts.length ? user.rv : new Array(2 + counts.length).fill(0);
+    rv[0] += 1;
+    rv[1] += Math.round(accuracy * 10);
+    counts.forEach((c, i) => { rv[2 + i] += c; });
+    user.rv = rv;
+    this.saveToDisk();
+    return true;
+  }
+
   async updateLastSeen(userId: string, date: Date): Promise<void> {
     const user = this.users.get(userId);
     if (user) {
@@ -447,6 +472,10 @@ export class ResilientUserRepository implements IUserRepository {
 
   async getUserGames(userId: string): Promise<CompletedGameRecord[]> {
     return this.inMemory.getUserGames(userId);
+  }
+
+  async recordReviewStats(userId: string, gameId: string, color: 'w' | 'b', counts: number[], accuracy: number): Promise<boolean> {
+    return this.inMemory.recordReviewStats(userId, gameId, color, counts, accuracy);
   }
 
   async getAllGames(): Promise<CompletedGameRecord[]> {

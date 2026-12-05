@@ -7,6 +7,7 @@ import { challengesRoutes, getAllActiveChallenges, cancelChallenge } from './rou
 import { matchmakingRoutes, getAllMatchmakingPlayers, cancelMatchmakingForUser } from './routes/matchmaking.js';
 import { botRoutes } from './routes/bot.js';
 import { reviewRoutes } from './review/routes.js';
+import { CLASS_KEYS } from '@schoolchess/game-review';
 import { sessionStore } from './auth/session.js';
 import { IUserRepository, InMemoryUserRepository, PostgresUserRepository, ResilientUserRepository } from './auth/user-repository.js';
 import { createDatabaseClient } from '@schoolchess/database';
@@ -375,8 +376,17 @@ export function buildServer(userRepo?: IUserRepository) {
       })
     );
     const isOnline = activePresenceSessions.has(user.id);
+    const rv = user.rv;
+    const reviewStats = rv && rv[0] > 0
+      ? {
+          games: rv[0],
+          avgAccuracy: +(rv[1] / 10 / rv[0]).toFixed(1),
+          counts: Object.fromEntries(CLASS_KEYS.map((k, i) => [k, rv[2 + i] ?? 0])),
+        }
+      : null;
 
     return reply.send({
+      reviewStats,
       user: {
         id: user.id,
         username: user.username,

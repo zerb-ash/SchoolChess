@@ -37,6 +37,79 @@ interface UserProfileData {
   lastSeenAt: string;
 }
 
+interface ReviewStats {
+  games: number;
+  avgAccuracy: number;
+  counts: Record<string, number>;
+}
+
+const QUALITY_ROWS: { key: string; label: string; color: string }[] = [
+  { key: 'brilliant', label: 'Brilliant', color: '#26c2a3' },
+  { key: 'great', label: 'Great', color: '#5c8bb0' },
+  { key: 'best', label: 'Best', color: '#8fb339' },
+  { key: 'excellent', label: 'Excellent', color: '#a3c957' },
+  { key: 'good', label: 'Good', color: '#97af8b' },
+  { key: 'inaccuracy', label: 'Inaccuracy', color: '#f0c15c' },
+  { key: 'mistake', label: 'Mistake', color: '#e58f2a' },
+  { key: 'miss', label: 'Miss', color: '#ee6b55' },
+  { key: 'blunder', label: 'Blunder', color: '#ca3431' },
+];
+
+function MoveQualityCard({ stats }: { stats: ReviewStats | null }) {
+  const total = stats ? QUALITY_ROWS.reduce((t, r) => t + (stats.counts[r.key] || 0), 0) : 0;
+  return (
+    <div className="bg-gradient-to-br from-wood-900 to-wood-950 border border-wood-800 rounded-2xl p-5 shadow-xl flex flex-col gap-4">
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <h3 className="text-xs font-serif font-bold uppercase tracking-wider text-parchment-300 flex items-center gap-2">
+            <img src="/review-icons/best.png" alt="" className="w-4 h-4" />
+            <span>Move Quality</span>
+          </h3>
+          <p className="text-[11px] text-parchment-500 mt-1">
+            {stats ? `From ${stats.games} reviewed game${stats.games === 1 ? '' : 's'} • ${total} moves` : 'Totals from games you run through Game Review'}
+          </p>
+        </div>
+        {stats && (
+          <div className="text-right">
+            <span className="text-3xl font-mono font-bold text-brass-300 leading-none">{stats.avgAccuracy.toFixed(1)}</span>
+            <span className="block text-[10px] uppercase tracking-wider text-parchment-500 font-serif mt-1">Avg accuracy</span>
+          </div>
+        )}
+      </div>
+
+      {!stats || total === 0 ? (
+        <div className="rounded-xl bg-wood-950/70 border border-dashed border-wood-700 p-6 text-center text-sm text-parchment-400">
+          No reviewed games yet. Finish a game and press <span className="text-brass-300 font-semibold">Game Review</span> — your brilliant moves, mistakes and blunders will add up here.
+        </div>
+      ) : (
+        <>
+          <div className="w-full h-3 rounded-full bg-wood-950 overflow-hidden flex shadow-inner">
+            {QUALITY_ROWS.map((r) => {
+              const n = stats.counts[r.key] || 0;
+              return n > 0 ? <div key={r.key} style={{ width: `${(n / total) * 100}%`, background: r.color }} title={`${r.label}: ${n}`} /> : null;
+            })}
+          </div>
+          <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+            {QUALITY_ROWS.map((r) => {
+              const n = stats.counts[r.key] || 0;
+              return (
+                <div key={r.key} className="rounded-xl bg-wood-950/80 border border-wood-800 px-2.5 py-2 flex flex-col gap-0.5 items-start" style={{ borderTopColor: n > 0 ? r.color : undefined, borderTopWidth: 2 }}>
+                  <div className="flex items-center gap-1.5">
+                    <img src={`/review-icons/${r.key}.png`} alt="" className="w-4 h-4" />
+                    <span className="text-[10px] font-serif uppercase tracking-wider text-parchment-400">{r.label}</span>
+                  </div>
+                  <span className="text-xl font-mono font-bold" style={{ color: n > 0 ? r.color : '#6b5d4a' }}>{n}</span>
+                  <span className="text-[10px] font-mono text-parchment-500">{Math.round((n / total) * 100)}%</span>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 interface CompletedGame {
   id: string;
   timeControl: string;
@@ -214,6 +287,7 @@ export default function UserProfilePage() {
     bullet: 200,
   });
   const [games, setGames] = useState<CompletedGame[]>([]);
+  const [reviewStats, setReviewStats] = useState<ReviewStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
 
@@ -242,6 +316,7 @@ export default function UserProfilePage() {
         setProfile(data.user);
         setRatings(data.ratings || { rapid: 200, blitz: 200, bullet: 200 });
         setGames(data.games || []);
+        setReviewStats(data.reviewStats || null);
         setEditBio(data.user.bio || '');
         setEditAvatarUrl(data.user.avatarUrl || '');
         setLoading(false);
@@ -463,7 +538,7 @@ export default function UserProfilePage() {
           </div>
 
           {/* Game History */}
-          <div className="bg-wood-900 border border-wood-800 rounded-2xl p-5 shadow-xl flex flex-col gap-4">
+          <div className="bg-gradient-to-br from-wood-900 to-wood-950 border border-wood-800 rounded-2xl p-5 shadow-xl flex flex-col gap-4">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-serif font-bold uppercase tracking-wider text-parchment-300 flex items-center gap-2">
                 <Swords className="w-4 h-4 text-brass-400" />
@@ -901,25 +976,25 @@ export default function UserProfilePage() {
           <div className="flex flex-col gap-6 animate-fadeIn">
             {/* Top Key Metrics */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="bg-wood-900 border border-wood-800 rounded-2xl p-4 shadow-xl flex flex-col gap-1">
+              <div className="bg-gradient-to-br from-wood-900 to-wood-950 border border-wood-800 border-t-2 border-t-brass-500/50 rounded-2xl p-4 shadow-xl flex flex-col gap-1 hover:border-brass-500/40 transition-colors">
                 <span className="text-[10px] font-serif uppercase tracking-wider text-parchment-400 font-bold">Total Matches</span>
                 <span className="text-2xl font-mono font-bold text-parchment-100">{totalGames}</span>
                 <span className="text-[10px] text-parchment-500 font-mono">Player vs Player</span>
               </div>
 
-              <div className="bg-wood-900 border border-wood-800 rounded-2xl p-4 shadow-xl flex flex-col gap-1">
+              <div className="bg-gradient-to-br from-wood-900 to-wood-950 border border-wood-800 border-t-2 border-t-brass-500/50 rounded-2xl p-4 shadow-xl flex flex-col gap-1 hover:border-brass-500/40 transition-colors">
                 <span className="text-[10px] font-serif uppercase tracking-wider text-parchment-400 font-bold">Win Rate</span>
                 <span className="text-2xl font-mono font-bold text-emerald-400">{winRate}%</span>
                 <span className="text-[10px] text-parchment-500 font-mono">{wins}W • {draws}D • {losses}L</span>
               </div>
 
-              <div className="bg-wood-900 border border-wood-800 rounded-2xl p-4 shadow-xl flex flex-col gap-1">
+              <div className="bg-gradient-to-br from-wood-900 to-wood-950 border border-wood-800 border-t-2 border-t-brass-500/50 rounded-2xl p-4 shadow-xl flex flex-col gap-1 hover:border-brass-500/40 transition-colors">
                 <span className="text-[10px] font-serif uppercase tracking-wider text-parchment-400 font-bold">Peak Rating</span>
                 <span className="text-2xl font-mono font-bold text-brass-400">{peakRating}</span>
                 <span className="text-[10px] text-parchment-500 font-mono">All Time High</span>
               </div>
 
-              <div className="bg-wood-900 border border-wood-800 rounded-2xl p-4 shadow-xl flex flex-col gap-1">
+              <div className="bg-gradient-to-br from-wood-900 to-wood-950 border border-wood-800 border-t-2 border-t-brass-500/50 rounded-2xl p-4 shadow-xl flex flex-col gap-1 hover:border-brass-500/40 transition-colors">
                 <span className="text-[10px] font-serif uppercase tracking-wider text-parchment-400 font-bold">Best Discipline</span>
                 <span className="text-2xl font-serif font-bold text-parchment-100">
                   {ratings.rapid >= ratings.blitz && ratings.rapid >= ratings.bullet ? 'Rapid' : ratings.blitz >= ratings.bullet ? 'Blitz' : 'Bullet'}
@@ -928,8 +1003,10 @@ export default function UserProfilePage() {
               </div>
             </div>
 
+            <MoveQualityCard stats={reviewStats} />
+
             {/* Match Outcomes Breakdown & Proportions */}
-            <div className="bg-wood-900 border border-wood-800 rounded-2xl p-5 shadow-xl flex flex-col gap-4">
+            <div className="bg-gradient-to-br from-wood-900 to-wood-950 border border-wood-800 rounded-2xl p-5 shadow-xl flex flex-col gap-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-serif font-bold uppercase tracking-wider text-parchment-300 flex items-center gap-2">
                   <Trophy className="w-4 h-4 text-brass-400" />
@@ -972,7 +1049,7 @@ export default function UserProfilePage() {
             {/* Side-by-Side: Performance by Color & Rating Systems */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Performance by Color */}
-              <div className="bg-wood-900 border border-wood-800 rounded-2xl p-5 shadow-xl flex flex-col gap-4">
+              <div className="bg-gradient-to-br from-wood-900 to-wood-950 border border-wood-800 rounded-2xl p-5 shadow-xl flex flex-col gap-4">
                 <h3 className="text-xs font-serif font-bold uppercase tracking-wider text-parchment-300 flex items-center gap-2">
                   <Swords className="w-4 h-4 text-brass-400" />
                   <span>Performance by Piece Color</span>
@@ -1010,7 +1087,7 @@ export default function UserProfilePage() {
               </div>
 
               {/* Rating Disciplines */}
-              <div className="bg-wood-900 border border-wood-800 rounded-2xl p-5 shadow-xl flex flex-col gap-4">
+              <div className="bg-gradient-to-br from-wood-900 to-wood-950 border border-wood-800 rounded-2xl p-5 shadow-xl flex flex-col gap-4">
                 <h3 className="text-xs font-serif font-bold uppercase tracking-wider text-parchment-300 flex items-center gap-2">
                   <BlitzIcon className="w-4 h-4" />
                   <span>Rating Disciplines</span>
