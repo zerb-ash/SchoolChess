@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useRouter } from 'next/navigation';
+import { stashComputerGame } from '../../../lib/review/api';
 import { Chess } from 'chess.js';
 import { Chessboard } from '../../../components/board/Chessboard';
 import { CapturedPieces } from '../../../components/board/CapturedPieces';
@@ -15,6 +17,8 @@ import { Bot, RotateCcw, Flag, ArrowUpDown, Clock, Trophy, ChevronRight, Zap } f
 export default function PlayComputerPage() {
   const { currentThemeColors: themeColors, settings } = useAppSettings();
 
+  const router = useRouter();
+  useEffect(() => { stockfishService.warmUp(); }, []);
   const [botLevel, setBotLevel] = useState(1);
   const [playerSide, setPlayerSide] = useState<'white' | 'black'>('white');
   const [boardOrientation, setBoardOrientation] = useState<'white' | 'black'>('white');
@@ -355,6 +359,25 @@ export default function PlayComputerPage() {
             <span className="font-serif font-bold text-parchment-100 text-sm">
               Game Over: {gameOver.result} ({gameOver.reason})
             </span>
+            <button
+              onClick={() => {
+                const level = BOT_LEVEL_CONFIGS.find((c) => c.level === botLevel);
+                const id = stashComputerGame({
+                  moves: moveHistory,
+                  playerColor: playerSide === 'white' ? 'w' : 'b',
+                  headers: {
+                    White: playerSide === 'white' ? 'You' : `Computer${level ? ' · ' + level.name : ''}`,
+                    Black: playerSide === 'black' ? 'You' : `Computer${level ? ' · ' + level.name : ''}`,
+                    Result: gameOver.result,
+                  },
+                });
+                router.push(`/review/${id}`);
+              }}
+              disabled={moveHistory.length < 2}
+              className="ml-2 px-3 py-1.5 rounded-lg border border-brass-500/60 text-brass-300 hover:bg-brass-500/10 disabled:opacity-40 text-[11px] font-serif font-bold uppercase tracking-wider cursor-pointer"
+            >
+              Game Review
+            </button>
           </div>
         )}
       </div>

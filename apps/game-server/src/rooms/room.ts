@@ -425,6 +425,7 @@ export class GameRoom {
         termination,
         movesCount: this.moveNumber,
         finalFen: this.engine.getFen(),
+        moves: this.engine.getMoveHistory(),
         rated: this.rated,
       }),
     })

@@ -15,8 +15,10 @@
     "@fastify/cors": "^10.0.2",
     "@node-rs/argon2": "^2.0.2",
     "@schoolchess/database": "*",
+    "@schoolchess/game-review": "*",
     "@schoolchess/ratings": "*",
     "@schoolchess/shared-types": "*",
+    "chess.js": "^1.0.0-beta.6",
     "fastify": "^5.2.1",
     "zod": "^3.24.2"
   },

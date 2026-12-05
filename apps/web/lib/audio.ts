@@ -171,6 +171,14 @@ class ChessSoundSystem {
     this.playBuffer('/sounds/move.mp3', 1);
   }
 
+  public playBrilliant() {
+    this.playBuffer('/sounds/brilliant.mp3', 4);
+  }
+
+  public playCheckmate() {
+    this.playBuffer('/sounds/checkmate.mp4', 6);
+  }
+
   // Unified event-driven player with strict priority resolution
   public playMoveEvent(event: { check?: boolean; promotion?: boolean; captured?: boolean; gameOver?: boolean }) {
     if (event.gameOver) {

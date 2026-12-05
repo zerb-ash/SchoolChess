@@ -1,0 +1,1299 @@
+{
+ "opening": {
+  "eco": "C41",
+  "name": "Philidor Defense: Albin-Blackburne Gambit"
+ },
+ "headers": {
+  "Event": "Paris (opera box)",
+  "Site": "Paris FRA",
+  "Date": "1858.??.??",
+  "Round": "?",
+  "White": "Paul Morphy",
+  "Black": "Duke Karl / Count Isouard",
+  "Result": "1-0"
+ },
+ "engine": "Stockfish 17.1 (VPS)",
+ "depth": 16,
+ "multipv": 3,
+ "totalMs": 30639,
+ "positions": 34,
+ "graph": [
+  52.48335896523929,
+  52.75875538925041,
+  52.85051773118131,
+  52.48335896523929,
+  55.04562746820834,
+  54.49835205954683,
+  60.07787318117942,
+  57.94073444653803,
+  63.892984846379605,
+  62.78152022123592,
+  62.43673063917166,
+  61.04522820914586,
+  72.03693739005183,
+  71.36455108934885,
+  71.51480474362403,
+  70.75881993130916,
+  70.145635827134,
+  70.22268698712443,
+  77.24945149239734,
+  77.3786144290873,
+  87.07174761414801,
+  86.56616464722748,
+  86.90504586154242,
+  86.9886237763909,
+  88.26512446263817,
+  88.26512446263817,
+  91.1094657452666,
+  91.31604245116785,
+  94.97075839757997,
+  95.88368856548497,
+  100,
+  100,
+  100,
+  100
+ ],
+ "summary": {
+  "w": {
+   "accuracy": 99.8,
+   "counts": {
+    "brilliant": 1,
+    "great": 3,
+    "best": 7,
+    "excellent": 2,
+    "good": 0,
+    "book": 4,
+    "inaccuracy": 0,
+    "mistake": 0,
+    "miss": 0,
+    "blunder": 0
+   },
+   "rating": 3000
+  },
+  "b": {
+   "accuracy": 85.5,
+   "counts": {
+    "brilliant": 0,
+    "great": 0,
+    "best": 4,
+    "excellent": 2,
+    "good": 3,
+    "book": 3,
+    "inaccuracy": 3,
+    "mistake": 1,
+    "miss": 0,
+    "blunder": 0
+   },
+   "rating": 2050
+  }
+ },
+ "moves": [
+  {
+   "ply": 1,
+   "san": "e4",
+   "uci": "e2e4",
+   "color": "w",
+   "cls": "book",
+   "loss": 0,
+   "wpBefore": 52.5,
+   "wpAfter": 52.5,
+   "evalBefore": "+0.3",
+   "evalAfter": "+0.3",
+   "best": "e4",
+   "bestLine": [
+    "e4",
+    "e5",
+    "Nf3",
+    "d6",
+    "d4"
+   ],
+   "replySan": "e5",
+   "text": "e4 is a book move — King's Pawn Game (B00).",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "e2",
+     "to": "e4",
+     "kind": "played"
+    },
+    {
+     "from": "d2",
+     "to": "d4",
+     "kind": "alt"
+    }
+   ],
+   "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+   "fenBefore": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+  },
+  {
+   "ply": 2,
+   "san": "e5",
+   "uci": "e7e5",
+   "color": "b",
+   "cls": "book",
+   "loss": 0,
+   "wpBefore": 47.2,
+   "wpAfter": 47.2,
+   "evalBefore": "+0.3",
+   "evalAfter": "+0.3",
+   "best": "e5",
+   "bestLine": [
+    "e5",
+    "Nf3",
+    "Nc6",
+    "Bc4",
+    "Nf6"
+   ],
+   "replySan": "Nf3",
+   "text": "e5 is a book move — King's Pawn Game (C20).",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "e7",
+     "to": "e5",
+     "kind": "played"
+    },
+    {
+     "from": "c7",
+     "to": "c5",
+     "kind": "alt"
+    }
+   ],
+   "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+   "fenBefore": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
+  },
+  {
+   "ply": 3,
+   "san": "Nf3",
+   "uci": "g1f3",
+   "color": "w",
+   "cls": "book",
+   "loss": 0,
+   "wpBefore": 52.9,
+   "wpAfter": 52.9,
+   "evalBefore": "+0.3",
+   "evalAfter": "+0.3",
+   "best": "Nf3",
+   "bestLine": [
+    "Nf3",
+    "Nc6",
+    "Bb5",
+    "a6",
+    "Ba4"
+   ],
+   "replySan": "Nc6",
+   "text": "Nf3 is a book move — King's Knight Opening (C40).",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "g1",
+     "to": "f3",
+     "kind": "played"
+    },
+    {
+     "from": "b1",
+     "to": "c3",
+     "kind": "alt"
+    }
+   ],
+   "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
+   "fenBefore": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+  },
+  {
+   "ply": 4,
+   "san": "d6",
+   "uci": "d7d6",
+   "color": "b",
+   "cls": "book",
+   "loss": 3.2,
+   "wpBefore": 47.5,
+   "wpAfter": 44.3,
+   "evalBefore": "+0.3",
+   "evalAfter": "+0.6",
+   "best": "Nc6",
+   "bestLine": [
+    "Nc6",
+    "Bb5",
+    "a6",
+    "Ba4",
+    "Nf6"
+   ],
+   "replySan": "d4",
+   "text": "d6 is a book move — Philidor Defense (C41).",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "b8",
+     "to": "c6",
+     "kind": "best"
+    },
+    {
+     "from": "d7",
+     "to": "d6",
+     "kind": "played"
+    }
+   ],
+   "fen": "rnbqkbnr/ppp2ppp/3p4/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+   "fenBefore": "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2"
+  },
+  {
+   "ply": 5,
+   "san": "d4",
+   "uci": "d2d4",
+   "color": "w",
+   "cls": "book",
+   "loss": 0,
+   "wpBefore": 55,
+   "wpAfter": 55,
+   "evalBefore": "+0.6",
+   "evalAfter": "+0.6",
+   "best": "d4",
+   "bestLine": [
+    "d4",
+    "Nf6",
+    "Nc3",
+    "Nbd7",
+    "h3"
+   ],
+   "replySan": "Nf6",
+   "text": "d4 is a book move — Philidor Defense (C41).",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "d2",
+     "to": "d4",
+     "kind": "played"
+    },
+    {
+     "from": "f1",
+     "to": "c4",
+     "kind": "alt"
+    }
+   ],
+   "fen": "rnbqkbnr/ppp2ppp/3p4/4p3/3PP3/5N2/PPP2PPP/RNBQKB1R b KQkq - 0 3",
+   "fenBefore": "rnbqkbnr/ppp2ppp/3p4/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3"
+  },
+  {
+   "ply": 6,
+   "san": "Bg4",
+   "uci": "c8g4",
+   "color": "b",
+   "cls": "book",
+   "loss": 5.6,
+   "wpBefore": 45.5,
+   "wpAfter": 39.9,
+   "evalBefore": "+0.5",
+   "evalAfter": "+1.1",
+   "best": "Nd7",
+   "bestLine": [
+    "Nd7",
+    "Bc4",
+    "Ngf6",
+    "O-O",
+    "exd4"
+   ],
+   "replySan": "dxe5",
+   "text": "Bg4 is a book move — Philidor Defense: Albin-Blackburne Gambit (C41).",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "b8",
+     "to": "d7",
+     "kind": "best"
+    },
+    {
+     "from": "c8",
+     "to": "g4",
+     "kind": "played"
+    }
+   ],
+   "fen": "rn1qkbnr/ppp2ppp/3p4/4p3/3PP1b1/5N2/PPP2PPP/RNBQKB1R w KQkq - 1 4",
+   "fenBefore": "rnbqkbnr/ppp2ppp/3p4/4p3/3PP3/5N2/PPP2PPP/RNBQKB1R b KQkq - 0 3"
+  },
+  {
+   "ply": 7,
+   "san": "dxe5",
+   "uci": "d4e5",
+   "color": "w",
+   "cls": "book",
+   "loss": 0,
+   "wpBefore": 60.1,
+   "wpAfter": 60.1,
+   "evalBefore": "+1.1",
+   "evalAfter": "+1.1",
+   "best": "dxe5",
+   "bestLine": [
+    "dxe5",
+    "Nc6",
+    "exd6",
+    "Bxd6",
+    "h3"
+   ],
+   "replySan": "Nc6",
+   "text": "dxe5 is a book move — Philidor Defense: Albin-Blackburne Gambit (C41).",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "d4",
+     "to": "e5",
+     "kind": "played"
+    },
+    {
+     "from": "c1",
+     "to": "e3",
+     "kind": "alt"
+    }
+   ],
+   "fen": "rn1qkbnr/ppp2ppp/3p4/4P3/4P1b1/5N2/PPP2PPP/RNBQKB1R b KQkq - 0 4",
+   "fenBefore": "rn1qkbnr/ppp2ppp/3p4/4p3/3PP1b1/5N2/PPP2PPP/RNBQKB1R w KQkq - 1 4"
+  },
+  {
+   "ply": 8,
+   "san": "Bxf3",
+   "uci": "g4f3",
+   "color": "b",
+   "cls": "inaccuracy",
+   "loss": 6,
+   "wpBefore": 42.1,
+   "wpAfter": 36.1,
+   "evalBefore": "+0.9",
+   "evalAfter": "+1.6",
+   "best": "Nd7",
+   "bestLine": [
+    "Nd7",
+    "exd6",
+    "Bxd6",
+    "h3",
+    "Bh5"
+   ],
+   "replySan": "Qxf3",
+   "text": "Bxf3 is an inaccuracy. Your winning chances fell from 42% to 36%. This lets your opponent play Qxf3 and win your bishop on f3. Best was Nd7 (Nd7 exd6 Bxd6 h3 Bh5).",
+   "motif": "hangs_piece",
+   "arrows": [
+    {
+     "from": "b8",
+     "to": "d7",
+     "kind": "best"
+    },
+    {
+     "from": "g4",
+     "to": "f3",
+     "kind": "played"
+    }
+   ],
+   "fen": "rn1qkbnr/ppp2ppp/3p4/4P3/4P3/5b2/PPP2PPP/RNBQKB1R w KQkq - 0 5",
+   "fenBefore": "rn1qkbnr/ppp2ppp/3p4/4P3/4P1b1/5N2/PPP2PPP/RNBQKB1R b KQkq - 0 4"
+  },
+  {
+   "ply": 9,
+   "san": "Qxf3",
+   "uci": "d1f3",
+   "color": "w",
+   "cls": "best",
+   "loss": 0,
+   "wpBefore": 63.9,
+   "wpAfter": 63.9,
+   "evalBefore": "+1.6",
+   "evalAfter": "+1.6",
+   "best": "Qxf3",
+   "bestLine": [
+    "Qxf3",
+    "dxe5",
+    "Qb3",
+    "Nd7",
+    "Bc4"
+   ],
+   "replySan": "dxe5",
+   "text": "Qxf3 is the best move.",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "d1",
+     "to": "f3",
+     "kind": "played"
+    },
+    {
+     "from": "g2",
+     "to": "f3",
+     "kind": "alt"
+    }
+   ],
+   "fen": "rn1qkbnr/ppp2ppp/3p4/4P3/4P3/5Q2/PPP2PPP/RNB1KB1R b KQkq - 0 5",
+   "fenBefore": "rn1qkbnr/ppp2ppp/3p4/4P3/4P3/5b2/PPP2PPP/RNBQKB1R w KQkq - 0 5"
+  },
+  {
+   "ply": 10,
+   "san": "dxe5",
+   "uci": "d6e5",
+   "color": "b",
+   "cls": "best",
+   "loss": 0,
+   "wpBefore": 37.2,
+   "wpAfter": 37.2,
+   "evalBefore": "+1.4",
+   "evalAfter": "+1.4",
+   "best": "dxe5",
+   "bestLine": [
+    "dxe5",
+    "Qb3",
+    "Nd7",
+    "Bc4",
+    "Qf6"
+   ],
+   "replySan": "Qb3",
+   "text": "dxe5 is the best move.",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "d6",
+     "to": "e5",
+     "kind": "played"
+    },
+    {
+     "from": "b8",
+     "to": "d7",
+     "kind": "alt"
+    }
+   ],
+   "fen": "rn1qkbnr/ppp2ppp/8/4p3/4P3/5Q2/PPP2PPP/RNB1KB1R w KQkq - 0 6",
+   "fenBefore": "rn1qkbnr/ppp2ppp/3p4/4P3/4P3/5Q2/PPP2PPP/RNB1KB1R b KQkq - 0 5"
+  },
+  {
+   "ply": 11,
+   "san": "Bc4",
+   "uci": "f1c4",
+   "color": "w",
+   "cls": "excellent",
+   "loss": 0.4,
+   "wpBefore": 62.4,
+   "wpAfter": 62,
+   "evalBefore": "+1.4",
+   "evalAfter": "+1.3",
+   "best": "Qb3",
+   "bestLine": [
+    "Qb3",
+    "Nd7",
+    "Qxb7",
+    "Bc5",
+    "Qb5"
+   ],
+   "replySan": "Qf6",
+   "text": "Bc4 is an excellent move. Qb3 was only slightly more accurate.",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "f3",
+     "to": "b3",
+     "kind": "best"
+    },
+    {
+     "from": "f1",
+     "to": "c4",
+     "kind": "played"
+    }
+   ],
+   "fen": "rn1qkbnr/ppp2ppp/8/4p3/2B1P3/5Q2/PPP2PPP/RNB1K2R b KQkq - 1 6",
+   "fenBefore": "rn1qkbnr/ppp2ppp/8/4p3/4P3/5Q2/PPP2PPP/RNB1KB1R w KQkq - 0 6"
+  },
+  {
+   "ply": 12,
+   "san": "Nf6",
+   "uci": "g8f6",
+   "color": "b",
+   "cls": "mistake",
+   "loss": 11,
+   "wpBefore": 39,
+   "wpAfter": 28,
+   "evalBefore": "+1.2",
+   "evalAfter": "+2.6",
+   "best": "Qf6",
+   "bestLine": [
+    "Qf6",
+    "Qb3",
+    "Nd7",
+    "Qxb7",
+    "Rb8"
+   ],
+   "replySan": "Qb3",
+   "text": "Nf6 is a mistake. Your winning chances fell from 39% to 28%.  Best was Qf6 (Qf6 Qb3 Nd7 Qxb7 Rb8).",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "d8",
+     "to": "f6",
+     "kind": "best"
+    },
+    {
+     "from": "g8",
+     "to": "f6",
+     "kind": "played"
+    }
+   ],
+   "fen": "rn1qkb1r/ppp2ppp/5n2/4p3/2B1P3/5Q2/PPP2PPP/RNB1K2R w KQkq - 2 7",
+   "fenBefore": "rn1qkbnr/ppp2ppp/8/4p3/2B1P3/5Q2/PPP2PPP/RNB1K2R b KQkq - 1 6"
+  },
+  {
+   "ply": 13,
+   "san": "Qb3",
+   "uci": "f3b3",
+   "color": "w",
+   "cls": "best",
+   "loss": 0,
+   "wpBefore": 72,
+   "wpAfter": 72,
+   "evalBefore": "+2.6",
+   "evalAfter": "+2.6",
+   "best": "Qb3",
+   "bestLine": [
+    "Qb3",
+    "Bc5",
+    "Bxf7+",
+    "Kf8",
+    "Bd5"
+   ],
+   "replySan": "Bc5",
+   "text": "Qb3 is the best move.",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "f3",
+     "to": "b3",
+     "kind": "played"
+    },
+    {
+     "from": "c1",
+     "to": "e3",
+     "kind": "alt"
+    }
+   ],
+   "fen": "rn1qkb1r/ppp2ppp/5n2/4p3/2B1P3/1Q6/PPP2PPP/RNB1K2R b KQkq - 3 7",
+   "fenBefore": "rn1qkb1r/ppp2ppp/5n2/4p3/2B1P3/5Q2/PPP2PPP/RNB1K2R w KQkq - 2 7"
+  },
+  {
+   "ply": 14,
+   "san": "Qe7",
+   "uci": "d8e7",
+   "color": "b",
+   "cls": "best",
+   "loss": 0,
+   "wpBefore": 28.6,
+   "wpAfter": 28.6,
+   "evalBefore": "+2.5",
+   "evalAfter": "+2.5",
+   "best": "Qe7",
+   "bestLine": [
+    "Qe7",
+    "Qxb7",
+    "Qb4+",
+    "Qxb4",
+    "Bxb4+"
+   ],
+   "replySan": "Qxb7",
+   "text": "Qe7 is the best move.",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "d8",
+     "to": "e7",
+     "kind": "played"
+    },
+    {
+     "from": "f8",
+     "to": "c5",
+     "kind": "alt"
+    }
+   ],
+   "fen": "rn2kb1r/ppp1qppp/5n2/4p3/2B1P3/1Q6/PPP2PPP/RNB1K2R w KQkq - 4 8",
+   "fenBefore": "rn1qkb1r/ppp2ppp/5n2/4p3/2B1P3/1Q6/PPP2PPP/RNB1K2R b KQkq - 3 7"
+  },
+  {
+   "ply": 15,
+   "san": "Nc3",
+   "uci": "b1c3",
+   "color": "w",
+   "cls": "excellent",
+   "loss": 0.5,
+   "wpBefore": 71.5,
+   "wpAfter": 71,
+   "evalBefore": "+2.5",
+   "evalAfter": "+2.4",
+   "best": "Qxb7",
+   "bestLine": [
+    "Qxb7",
+    "Qb4+",
+    "Qxb4",
+    "Bxb4+",
+    "Bd2"
+   ],
+   "replySan": "c6",
+   "text": "Nc3 is an excellent move. Qxb7 was only slightly more accurate.",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "b3",
+     "to": "b7",
+     "kind": "best"
+    },
+    {
+     "from": "b1",
+     "to": "c3",
+     "kind": "played"
+    }
+   ],
+   "fen": "rn2kb1r/ppp1qppp/5n2/4p3/2B1P3/1QN5/PPP2PPP/R1B1K2R b KQkq - 5 8",
+   "fenBefore": "rn2kb1r/ppp1qppp/5n2/4p3/2B1P3/1Q6/PPP2PPP/RNB1K2R w KQkq - 4 8"
+  },
+  {
+   "ply": 16,
+   "san": "c6",
+   "uci": "c7c6",
+   "color": "b",
+   "cls": "best",
+   "loss": 0,
+   "wpBefore": 29.2,
+   "wpAfter": 29.2,
+   "evalBefore": "+2.4",
+   "evalAfter": "+2.4",
+   "best": "c6",
+   "bestLine": [
+    "c6",
+    "Bg5",
+    "h6",
+    "Bxf6",
+    "gxf6"
+   ],
+   "replySan": "Bg5",
+   "text": "c6 is the best move.",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "c7",
+     "to": "c6",
+     "kind": "played"
+    },
+    {
+     "from": "e7",
+     "to": "b4",
+     "kind": "alt"
+    }
+   ],
+   "fen": "rn2kb1r/pp2qppp/2p2n2/4p3/2B1P3/1QN5/PPP2PPP/R1B1K2R w KQkq - 0 9",
+   "fenBefore": "rn2kb1r/ppp1qppp/5n2/4p3/2B1P3/1QN5/PPP2PPP/R1B1K2R b KQkq - 5 8"
+  },
+  {
+   "ply": 17,
+   "san": "Bg5",
+   "uci": "c1g5",
+   "color": "w",
+   "cls": "best",
+   "loss": 0,
+   "wpBefore": 70.1,
+   "wpAfter": 70.1,
+   "evalBefore": "+2.3",
+   "evalAfter": "+2.3",
+   "best": "Bg5",
+   "bestLine": [
+    "Bg5",
+    "Kd8",
+    "O-O-O+",
+    "Kc7",
+    "Bxf7"
+   ],
+   "replySan": "Kd8",
+   "text": "Bg5 is the best move.",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "c1",
+     "to": "g5",
+     "kind": "played"
+    },
+    {
+     "from": "c1",
+     "to": "e3",
+     "kind": "alt"
+    }
+   ],
+   "fen": "rn2kb1r/pp2qppp/2p2n2/4p1B1/2B1P3/1QN5/PPP2PPP/R3K2R b KQkq - 1 9",
+   "fenBefore": "rn2kb1r/pp2qppp/2p2n2/4p3/2B1P3/1QN5/PPP2PPP/R1B1K2R w KQkq - 0 9"
+  },
+  {
+   "ply": 18,
+   "san": "b5",
+   "uci": "b7b5",
+   "color": "b",
+   "cls": "inaccuracy",
+   "loss": 7,
+   "wpBefore": 29.8,
+   "wpAfter": 22.8,
+   "evalBefore": "+2.3",
+   "evalAfter": "+3.3",
+   "best": "Kd8",
+   "bestLine": [
+    "Kd8",
+    "O-O-O+",
+    "Kc7",
+    "Bxf7",
+    "Nbd7"
+   ],
+   "replySan": "Nxb5",
+   "text": "b5 is an inaccuracy. Your winning chances fell from 30% to 23%.  Best was Kd8 (Kd8 O-O-O+ Kc7 Bxf7 Nbd7).",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "e8",
+     "to": "d8",
+     "kind": "best"
+    },
+    {
+     "from": "b7",
+     "to": "b5",
+     "kind": "played"
+    }
+   ],
+   "fen": "rn2kb1r/p3qppp/2p2n2/1p2p1B1/2B1P3/1QN5/PPP2PPP/R3K2R w KQkq - 0 10",
+   "fenBefore": "rn2kb1r/pp2qppp/2p2n2/4p1B1/2B1P3/1QN5/PPP2PPP/R3K2R b KQkq - 1 9"
+  },
+  {
+   "ply": 19,
+   "san": "Nxb5",
+   "uci": "c3b5",
+   "color": "w",
+   "cls": "great",
+   "loss": 0,
+   "wpBefore": 77.2,
+   "wpAfter": 77.2,
+   "evalBefore": "+3.3",
+   "evalAfter": "+3.3",
+   "best": "Nxb5",
+   "bestLine": [
+    "Nxb5",
+    "Qb4+",
+    "Qxb4",
+    "Bxb4+",
+    "c3"
+   ],
+   "replySan": "Qb4+",
+   "text": "Nxb5 is a great move — it's the only move that keeps your position. The next best option (Bxb5) drops your winning chances to 60%.",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "c3",
+     "to": "b5",
+     "kind": "played"
+    },
+    {
+     "from": "c4",
+     "to": "b5",
+     "kind": "alt"
+    }
+   ],
+   "fen": "rn2kb1r/p3qppp/2p2n2/1N2p1B1/2B1P3/1Q6/PPP2PPP/R3K2R b KQkq - 0 10",
+   "fenBefore": "rn2kb1r/p3qppp/2p2n2/1p2p1B1/2B1P3/1QN5/PPP2PPP/R3K2R w KQkq - 0 10"
+  },
+  {
+   "ply": 20,
+   "san": "cxb5",
+   "uci": "c6b5",
+   "color": "b",
+   "cls": "inaccuracy",
+   "loss": 9.7,
+   "wpBefore": 22.6,
+   "wpAfter": 12.9,
+   "evalBefore": "+3.3",
+   "evalAfter": "+5.2",
+   "best": "Qb4+",
+   "bestLine": [
+    "Qb4+",
+    "Qxb4",
+    "Bxb4+",
+    "c3",
+    "cxb5"
+   ],
+   "replySan": "Bxb5+",
+   "text": "cxb5 is an inaccuracy. Your winning chances fell from 23% to 13%. Qb4+ was a stronger forcing move. Best was Qb4+ (Qb4+ Qxb4 Bxb4+ c3 cxb5).",
+   "motif": "missed_check",
+   "arrows": [
+    {
+     "from": "e7",
+     "to": "b4",
+     "kind": "best"
+    },
+    {
+     "from": "c6",
+     "to": "b5",
+     "kind": "played"
+    }
+   ],
+   "fen": "rn2kb1r/p3qppp/5n2/1p2p1B1/2B1P3/1Q6/PPP2PPP/R3K2R w KQkq - 0 11",
+   "fenBefore": "rn2kb1r/p3qppp/2p2n2/1N2p1B1/2B1P3/1Q6/PPP2PPP/R3K2R b KQkq - 0 10"
+  },
+  {
+   "ply": 21,
+   "san": "Bxb5+",
+   "uci": "c4b5",
+   "color": "w",
+   "cls": "great",
+   "loss": 0,
+   "wpBefore": 87.1,
+   "wpAfter": 87.1,
+   "evalBefore": "+5.2",
+   "evalAfter": "+5.2",
+   "best": "Bxb5+",
+   "bestLine": [
+    "Bxb5+",
+    "Kd8",
+    "O-O-O+",
+    "Kc8",
+    "Rd3"
+   ],
+   "replySan": "Kd8",
+   "text": "Bxb5+ is a great move — it's the only move that keeps your position. The next best option (Qxb5+) drops your winning chances to 52%.",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "c4",
+     "to": "b5",
+     "kind": "played"
+    },
+    {
+     "from": "b3",
+     "to": "b5",
+     "kind": "alt"
+    }
+   ],
+   "fen": "rn2kb1r/p3qppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/R3K2R b KQkq - 0 11",
+   "fenBefore": "rn2kb1r/p3qppp/5n2/1p2p1B1/2B1P3/1Q6/PPP2PPP/R3K2R w KQkq - 0 11"
+  },
+  {
+   "ply": 22,
+   "san": "Nbd7",
+   "uci": "b8d7",
+   "color": "b",
+   "cls": "excellent",
+   "loss": 1.4,
+   "wpBefore": 13.4,
+   "wpAfter": 12,
+   "evalBefore": "+5.1",
+   "evalAfter": "+5.4",
+   "best": "Kd8",
+   "bestLine": [
+    "Kd8",
+    "O-O-O+",
+    "Kc8",
+    "Rd3",
+    "Qc7"
+   ],
+   "replySan": "O-O-O",
+   "text": "Nbd7 is an excellent move. Kd8 was only slightly more accurate.",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "e8",
+     "to": "d8",
+     "kind": "best"
+    },
+    {
+     "from": "b8",
+     "to": "d7",
+     "kind": "played"
+    }
+   ],
+   "fen": "r3kb1r/p2nqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/R3K2R w KQkq - 1 12",
+   "fenBefore": "rn2kb1r/p3qppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/R3K2R b KQkq - 0 11"
+  },
+  {
+   "ply": 23,
+   "san": "O-O-O",
+   "uci": "e1c1",
+   "color": "w",
+   "cls": "best",
+   "loss": 0,
+   "wpBefore": 86.9,
+   "wpAfter": 86.9,
+   "evalBefore": "+5.1",
+   "evalAfter": "+5.1",
+   "best": "O-O-O",
+   "bestLine": [
+    "O-O-O",
+    "Rb8",
+    "Bxf6",
+    "Rxb5",
+    "Qxb5"
+   ],
+   "replySan": "Rb8",
+   "text": "O-O-O is the best move.",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "e1",
+     "to": "c1",
+     "kind": "played"
+    },
+    {
+     "from": "g5",
+     "to": "f6",
+     "kind": "alt"
+    }
+   ],
+   "fen": "r3kb1r/p2nqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR3R b kq - 2 12",
+   "fenBefore": "r3kb1r/p2nqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/R3K2R w KQkq - 1 12"
+  },
+  {
+   "ply": 24,
+   "san": "Rd8",
+   "uci": "a8d8",
+   "color": "b",
+   "cls": "excellent",
+   "loss": 0.8,
+   "wpBefore": 13,
+   "wpAfter": 12.2,
+   "evalBefore": "+5.2",
+   "evalAfter": "+5.3",
+   "best": "Rb8",
+   "bestLine": [
+    "Rb8",
+    "Bxf6",
+    "Rxb5",
+    "Qxb5",
+    "gxf6"
+   ],
+   "replySan": "Rxd7",
+   "text": "Rd8 is an excellent move. Rb8 was only slightly more accurate.",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "a8",
+     "to": "b8",
+     "kind": "best"
+    },
+    {
+     "from": "a8",
+     "to": "d8",
+     "kind": "played"
+    }
+   ],
+   "fen": "3rkb1r/p2nqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR3R w k - 3 13",
+   "fenBefore": "r3kb1r/p2nqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR3R b kq - 2 12"
+  },
+  {
+   "ply": 25,
+   "san": "Rxd7",
+   "uci": "d1d7",
+   "color": "w",
+   "cls": "best",
+   "loss": 0,
+   "wpBefore": 88.3,
+   "wpAfter": 88.3,
+   "evalBefore": "+5.5",
+   "evalAfter": "+5.5",
+   "best": "Rxd7",
+   "bestLine": [
+    "Rxd7",
+    "Nxd7",
+    "Bxe7",
+    "Bxe7",
+    "Bxd7+"
+   ],
+   "replySan": "Nxd7",
+   "text": "Rxd7 is the best move.",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "d1",
+     "to": "d7",
+     "kind": "played"
+    },
+    {
+     "from": "d1",
+     "to": "d3",
+     "kind": "alt"
+    }
+   ],
+   "fen": "3rkb1r/p2Rqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/2K4R b k - 0 13",
+   "fenBefore": "3rkb1r/p2nqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR3R w k - 3 13"
+  },
+  {
+   "ply": 26,
+   "san": "Rxd7",
+   "uci": "d8d7",
+   "color": "b",
+   "cls": "good",
+   "loss": 2.8,
+   "wpBefore": 11.7,
+   "wpAfter": 9,
+   "evalBefore": "+5.5",
+   "evalAfter": "+6.3",
+   "best": "Nxd7",
+   "bestLine": [
+    "Nxd7",
+    "Bxe7",
+    "Bxe7",
+    "Bxd7+",
+    "Rxd7"
+   ],
+   "replySan": "Rd1",
+   "text": "Rxd7 is a good move. Nxd7 was a little stronger (12% vs 9% winning chances).",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "f6",
+     "to": "d7",
+     "kind": "best"
+    },
+    {
+     "from": "d8",
+     "to": "d7",
+     "kind": "played"
+    }
+   ],
+   "fen": "4kb1r/p2rqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/2K4R w k - 0 14",
+   "fenBefore": "3rkb1r/p2Rqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/2K4R b k - 0 13"
+  },
+  {
+   "ply": 27,
+   "san": "Rd1",
+   "uci": "h1d1",
+   "color": "w",
+   "cls": "great",
+   "loss": 0,
+   "wpBefore": 91.1,
+   "wpAfter": 91.1,
+   "evalBefore": "+6.3",
+   "evalAfter": "+6.3",
+   "best": "Rd1",
+   "bestLine": [
+    "Rd1",
+    "Qd6",
+    "Bxd7+",
+    "Nxd7",
+    "Qb7"
+   ],
+   "replySan": "Qd6",
+   "text": "Rd1 is a great move — it's the only move that keeps your position. The next best option (Qc3) drops your winning chances to 69%.",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "h1",
+     "to": "d1",
+     "kind": "played"
+    },
+    {
+     "from": "b3",
+     "to": "c3",
+     "kind": "alt"
+    }
+   ],
+   "fen": "4kb1r/p2rqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR4 b k - 1 14",
+   "fenBefore": "4kb1r/p2rqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/2K4R w k - 0 14"
+  },
+  {
+   "ply": 28,
+   "san": "Qe6",
+   "uci": "e7e6",
+   "color": "b",
+   "cls": "good",
+   "loss": 3.7,
+   "wpBefore": 8.7,
+   "wpAfter": 5,
+   "evalBefore": "+6.4",
+   "evalAfter": "+8.0",
+   "best": "Kd8",
+   "bestLine": [
+    "Kd8",
+    "Rxd7+",
+    "Qxd7",
+    "Bxd7",
+    "Kxd7"
+   ],
+   "replySan": "Bxd7+",
+   "text": "Qe6 is a good move. Kd8 was a little stronger (9% vs 5% winning chances).",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "e8",
+     "to": "d8",
+     "kind": "best"
+    },
+    {
+     "from": "e7",
+     "to": "e6",
+     "kind": "played"
+    }
+   ],
+   "fen": "4kb1r/p2r1ppp/4qn2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 2 15",
+   "fenBefore": "4kb1r/p2rqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR4 b k - 1 14"
+  },
+  {
+   "ply": 29,
+   "san": "Bxd7+",
+   "uci": "b5d7",
+   "color": "w",
+   "cls": "best",
+   "loss": 0,
+   "wpBefore": 95,
+   "wpAfter": 95,
+   "evalBefore": "+8.0",
+   "evalAfter": "+8.0",
+   "best": "Bxd7+",
+   "bestLine": [
+    "Bxd7+",
+    "Qxd7",
+    "Qb8+",
+    "Ke7",
+    "Qxe5+"
+   ],
+   "replySan": "Qxd7",
+   "text": "Bxd7+ is the best move.",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "b5",
+     "to": "d7",
+     "kind": "played"
+    },
+    {
+     "from": "g5",
+     "to": "f6",
+     "kind": "alt"
+    }
+   ],
+   "fen": "4kb1r/p2B1ppp/4qn2/4p1B1/4P3/1Q6/PPP2PPP/2KR4 b k - 0 15",
+   "fenBefore": "4kb1r/p2r1ppp/4qn2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 2 15"
+  },
+  {
+   "ply": 30,
+   "san": "Nxd7",
+   "uci": "f6d7",
+   "color": "b",
+   "cls": "good",
+   "loss": 4.1,
+   "wpBefore": 4.1,
+   "wpAfter": 0,
+   "evalBefore": "+8.6",
+   "evalAfter": "+M2",
+   "best": "Qxd7",
+   "bestLine": [
+    "Qxd7",
+    "Qb8+",
+    "Ke7",
+    "Qxe5+",
+    "Kd8"
+   ],
+   "replySan": "Qb8+",
+   "text": "Nxd7 is a good move. Qxd7 was a little stronger (4% vs 0% winning chances).",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "e6",
+     "to": "d7",
+     "kind": "best"
+    },
+    {
+     "from": "f6",
+     "to": "d7",
+     "kind": "played"
+    }
+   ],
+   "fen": "4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 0 16",
+   "fenBefore": "4kb1r/p2B1ppp/4qn2/4p1B1/4P3/1Q6/PPP2PPP/2KR4 b k - 0 15"
+  },
+  {
+   "ply": 31,
+   "san": "Qb8+",
+   "uci": "b3b8",
+   "color": "w",
+   "cls": "brilliant",
+   "loss": 0,
+   "wpBefore": 100,
+   "wpAfter": 100,
+   "evalBefore": "+M2",
+   "evalAfter": "+M2",
+   "best": "Qb8+",
+   "bestLine": [
+    "Qb8+",
+    "Nxb8",
+    "Rd8#"
+   ],
+   "replySan": "Nxb8",
+   "text": "Qb8+ is brilliant! A sound sacrifice — you give up material (net 9 points after Nxb8) but it forces checkmate in 2. Main line: Qb8+ Nxb8 Rd8#.",
+   "motif": "sacrifice",
+   "arrows": [
+    {
+     "from": "b3",
+     "to": "b8",
+     "kind": "played"
+    },
+    {
+     "from": "b3",
+     "to": "b7",
+     "kind": "alt"
+    }
+   ],
+   "fen": "1Q2kb1r/p2n1ppp/4q3/4p1B1/4P3/8/PPP2PPP/2KR4 b k - 1 16",
+   "fenBefore": "4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 0 16"
+  },
+  {
+   "ply": 32,
+   "san": "Nxb8",
+   "uci": "d7b8",
+   "color": "b",
+   "cls": "best",
+   "loss": 0,
+   "wpBefore": 0,
+   "wpAfter": 0,
+   "evalBefore": "+M1",
+   "evalAfter": "+M1",
+   "best": "Nxb8",
+   "bestLine": [
+    "Nxb8",
+    "Rd8#"
+   ],
+   "replySan": "Rd8#",
+   "text": "Nxb8 is the best move.",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "d7",
+     "to": "b8",
+     "kind": "played"
+    }
+   ],
+   "fen": "1n2kb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2KR4 w k - 0 17",
+   "fenBefore": "1Q2kb1r/p2n1ppp/4q3/4p1B1/4P3/8/PPP2PPP/2KR4 b k - 1 16"
+  },
+  {
+   "ply": 33,
+   "san": "Rd8#",
+   "uci": "d1d8",
+   "color": "w",
+   "cls": "best",
+   "loss": 0,
+   "wpBefore": 100,
+   "wpAfter": 100,
+   "evalBefore": "+M1",
+   "evalAfter": "#",
+   "best": "Rd8#",
+   "bestLine": [
+    "Rd8#"
+   ],
+   "replySan": null,
+   "text": "Rd8# is the best move.",
+   "motif": null,
+   "arrows": [
+    {
+     "from": "d1",
+     "to": "d8",
+     "kind": "played"
+    },
+    {
+     "from": "g5",
+     "to": "d8",
+     "kind": "alt"
+    }
+   ],
+   "fen": "1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5 b k - 1 17",
+   "fenBefore": "1n2kb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2KR4 w k - 0 17"
+  }
+ ]
+}

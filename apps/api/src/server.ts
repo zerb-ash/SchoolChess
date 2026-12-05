@@ -6,6 +6,7 @@ import { registerAuthRoutes, COOKIE_NAME, extractToken } from './routes/auth.js'
 import { challengesRoutes, getAllActiveChallenges, cancelChallenge } from './routes/challenges.js';
 import { matchmakingRoutes, getAllMatchmakingPlayers, cancelMatchmakingForUser } from './routes/matchmaking.js';
 import { botRoutes } from './routes/bot.js';
+import { reviewRoutes } from './review/routes.js';
 import { sessionStore } from './auth/session.js';
 import { IUserRepository, InMemoryUserRepository, PostgresUserRepository, ResilientUserRepository } from './auth/user-repository.js';
 import { createDatabaseClient } from '@schoolchess/database';
@@ -118,6 +119,7 @@ export function buildServer(userRepo?: IUserRepository) {
       termination: string;
       movesCount?: number;
       finalFen?: string;
+      moves?: string[];
       rated?: boolean;
     };
 
@@ -240,6 +242,7 @@ export function buildServer(userRepo?: IUserRepository) {
         termination,
         movesCount,
         finalFen,
+        moves: Array.isArray(body.moves) ? body.moves.filter((m) => typeof m === 'string').slice(0, 600) : undefined,
         playedAt: new Date(),
       });
     }
@@ -362,8 +365,10 @@ export function buildServer(userRepo?: IUserRepository) {
           const bUser = await repo.findById(g.blackUserId);
           blackAvatar = bUser?.avatarUrl;
         }
+        const { moves: gameMoves, ...gameRest } = g;
         return {
-          ...g,
+          ...gameRest,
+          hasMoves: Array.isArray(gameMoves) && gameMoves.length > 0,
           whiteAvatarUrl: whiteAvatar || '',
           blackAvatarUrl: blackAvatar || '',
         };
@@ -726,6 +731,7 @@ export function buildServer(userRepo?: IUserRepository) {
     await challengesRoutes(instance, repo);
     await matchmakingRoutes(instance, repo);
     await botRoutes(instance);
+    await reviewRoutes(instance, repo);
   });
 
   return app;

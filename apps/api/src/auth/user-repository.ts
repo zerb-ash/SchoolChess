@@ -42,6 +42,8 @@ export interface CompletedGameRecord {
   accuracyWhite?: number;
   accuracyBlack?: number;
   finalFen?: string;
+  /** SAN move list from the standard start position (used by Game Review). */
+  moves?: string[];
   playedAt: Date;
 }
 

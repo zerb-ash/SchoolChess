@@ -29,12 +29,18 @@ const API_BASE = getApiBaseUrl();
 export const LOCAL_STORAGE_USER_KEY = 'schoolchess_authenticated_user_v1';
 export const LOCAL_STORAGE_TOKEN_KEY = 'schoolchess_session_token_v1';
 
+// One shared refresh for every component on the page (Navbar, page, modal all call useAuth):
+// concurrent callers share a single network round trip and mounts reuse a recent result.
+let authInflight: Promise<void> | null = null;
+let authLastRefresh = 0;
+const AUTH_FRESH_MS = 30_000;
+
 export function useAuth() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  const refreshUser = useCallback(async () => {
+  const doRefresh = useCallback(async () => {
     try {
       const token = typeof window !== 'undefined' ? localStorage.getItem(LOCAL_STORAGE_TOKEN_KEY) : null;
       const headers: Record<string, string> = {};
@@ -116,6 +122,16 @@ export function useAuth() {
     }
   }, []);
 
+  const refreshUser = useCallback((): Promise<void> => {
+    if (!authInflight) {
+      authInflight = doRefresh().finally(() => {
+        authInflight = null;
+        authLastRefresh = Date.now();
+      });
+    }
+    return authInflight;
+  }, [doRefresh]);
+
   const updateUser = useCallback((partial: Partial<AuthUser>) => {
     setUser((prev) => {
       if (!prev) return null;
@@ -129,7 +145,14 @@ export function useAuth() {
   }, []);
 
   useEffect(() => {
-    refreshUser();
+    // Show the remembered user immediately (no spinner, no waiting on the network),
+    // then verify in the background only if the last check is older than 30 s.
+    try {
+      const stored = localStorage.getItem(LOCAL_STORAGE_USER_KEY);
+      if (stored) setUser(JSON.parse(stored));
+    } catch { /* ignore corrupt cache */ }
+    setLoading(false);
+    if (Date.now() - authLastRefresh > AUTH_FRESH_MS) refreshUser();
 
     const handleUpdate = (e: Event) => {
       const custom = e as CustomEvent<AuthUser>;

@@ -44,7 +44,12 @@ class StockfishWorkerService {
   private currentEvaluation: { score?: number; text?: string; depth?: number } = {};
   private activeTimeout: NodeJS.Timeout | null = null;
 
-  constructor() {
+  private workerStarted = false;
+
+  /** The engine worker is started lazily (computer page calls warmUp), not on every page load. */
+  public warmUp() {
+    if (this.workerStarted) return;
+    this.workerStarted = true;
     if (typeof window !== 'undefined' && typeof Worker !== 'undefined') {
       this.initWorker();
     }
@@ -167,6 +172,7 @@ class StockfishWorkerService {
 
   public async getMove(fen: string, level: number): Promise<StockfishBotMove> {
     const config = BOT_LEVEL_CONFIGS.find((c) => c.level === level) || BOT_LEVEL_CONFIGS[2];
+    this.warmUp();
     this.currentFen = fen;
     this.currentEvaluation = {};
 

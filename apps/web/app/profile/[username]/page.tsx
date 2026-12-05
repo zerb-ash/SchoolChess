@@ -55,6 +55,7 @@ interface CompletedGame {
   accuracyWhite?: number;
   accuracyBlack?: number;
   finalFen?: string;
+  hasMoves?: boolean;
   playedAt: string;
 }
 
@@ -607,6 +608,11 @@ export default function UserProfilePage() {
                           <span className="text-[10px] text-parchment-500 block mt-0.5">
                             {g.movesCount} moves • {formatDate(g.playedAt)}
                           </span>
+                          {g.hasMoves && (
+                            <Link href={`/review/${g.id}`} className="inline-block mt-1 text-[10px] font-bold uppercase tracking-wider text-brass-300 hover:text-brass-200 underline">
+                              Game Review
+                            </Link>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -814,6 +820,11 @@ export default function UserProfilePage() {
                           <span className="text-parchment-500 text-[11px]">
                             {g.movesCount} moves • {formatDate(g.playedAt)}
                           </span>
+                          {g.hasMoves && (
+                            <Link href={`/review/${g.id}`} className="inline-block mt-1 text-[10px] font-bold uppercase tracking-wider text-brass-300 hover:text-brass-200 underline">
+                              Game Review
+                            </Link>
+                          )}
                         </div>
                       </div>
                     </div>

@@ -1018,6 +1018,16 @@ function LiveGameContent() {
                   )}
                 </div>
 
+                {/* Game Review Button */}
+                {!isAborted && moveHistory.length > 0 && (
+                  <button
+                    onClick={() => router.push(`/review/${params.id}`)}
+                    className="w-full py-2.5 px-4 rounded-xl border border-brass-500/60 text-brass-300 hover:bg-brass-500/10 active:scale-95 font-serif font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <span>Game Review</span>
+                  </button>
+                )}
+
                 {/* Back to Lobby Button */}
                 <button
                   onClick={() => router.push('/play')}
