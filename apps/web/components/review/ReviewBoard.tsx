@@ -108,11 +108,16 @@ export const ReviewBoard: React.FC<Props> = ({ fen, orientation, lastMove, arrow
         </defs>
         {arrows.map((a, i) => {
           const s = pos(a.from), e = pos(a.to);
-          const dx = e.x - s.x, dy = e.y - s.y, len = Math.hypot(dx, dy) || 1;
+          // Knight moves bend: long leg first, then the short leg into the target.
+          const adf = Math.abs(e.f - s.f), adr = Math.abs(e.r - s.r);
+          const corner = adf * adr === 2 ? (adf === 2 ? { x: e.x, y: s.y } : { x: s.x, y: e.y }) : null;
+          const from = corner ?? s; // start of the final segment
+          const dx = e.x - from.x, dy = e.y - from.y, len = Math.hypot(dx, dy) || 1;
           const ex = e.x - (dx / len) * 3.2, ey = e.y - (dy / len) * 3.2;
+          const points = [s, ...(corner ? [corner] : []), { x: ex, y: ey }].map(p => `${p.x},${p.y}`).join(' ');
           return (
-            <line key={i} x1={s.x} y1={s.y} x2={ex} y2={ey} stroke={ARROW_COLOR[a.kind]} strokeWidth={2.3}
-              strokeLinecap="round" opacity={0.85} markerEnd={`url(#ah-${a.kind})`} />
+            <polyline key={i} points={points} fill="none" stroke={ARROW_COLOR[a.kind]} strokeWidth={2.3}
+              strokeLinecap="round" strokeLinejoin="round" opacity={0.85} markerEnd={`url(#ah-${a.kind})`} />
           );
         })}
       </svg>
