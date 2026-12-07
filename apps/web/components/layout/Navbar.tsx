@@ -173,8 +173,8 @@ export const Navbar: React.FC = () => {
         </button>
       </nav>
       {sheetOpen && (
-        <div className="lg:hidden fixed inset-0 bottom-16 z-30 bg-black/70 flex items-end" onClick={() => setSheetOpen(false)}>
-          <div className="w-full max-h-[80%] overflow-y-auto rounded-t-3xl bg-wood-900 border-t border-wood-700 p-4 flex flex-col gap-4 animate-sheetUp" onClick={e => e.stopPropagation()}>
+        <div className="lg:hidden fixed inset-x-0 top-0 bottom-[calc(4rem+1px+env(safe-area-inset-bottom))] z-30 bg-black/70 flex items-end" onClick={() => setSheetOpen(false)}>
+          <div className="w-full max-h-[92%] overflow-y-auto rounded-t-3xl bg-wood-900 border-t border-wood-700 p-4 flex flex-col gap-4 animate-sheetUp" onClick={e => e.stopPropagation()}>
             <div className="grid grid-cols-3 gap-2">
               {links.filter(l => !tabs.includes(l)).map(({ href, label, icon: Icon }) => (
                 <Link key={href} href={href} onClick={() => setSheetOpen(false)} className="card card-hover h-20 flex flex-col items-center justify-center gap-2 text-xs font-bold">
