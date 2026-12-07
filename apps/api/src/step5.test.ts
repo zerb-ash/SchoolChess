@@ -44,20 +44,25 @@ describe('Step 5: Challenges & Matchmaking API', () => {
     const acceptBody = JSON.parse(acceptRes.body);
     assert.ok(acceptBody.gameId.startsWith('game_'));
     assert.equal(acceptBody.challenge.status, 'accepted');
-    assert.equal(acceptBody.challenge.whitePlayer.username, 'Morphy');
-    assert.equal(acceptBody.challenge.blackPlayer.username, 'Anderssen');
+    assert.equal(acceptBody.challenge.whitePlayer.username, 'Guest Morphy');
+    assert.equal(acceptBody.challenge.blackPlayer.username, 'Guest Anderssen');
 
     await app.close();
   });
 
   it('joins matchmaking queue and pairs two players with expanding rating range', async () => {
-    const app = buildServer(new InMemoryUserRepository());
+    const app = buildServer(new InMemoryUserRepository(':memory:'));
+    const make = async (username: string) =>
+      JSON.parse((await app.inject({ method: 'POST', url: '/api/v1/auth/register', payload: { username, password: 'testPassword123!' } })).body);
+    const one = await make('kasparov'), two = await make('karpov');
+    const as = (u: { token: string }) => ({ authorization: `Bearer ${u.token}` });
 
     const p1Res = await app.inject({
       method: 'POST',
       url: '/api/v1/matchmaking/join',
+      headers: as(one),
       payload: {
-        userId: 'u_1',
+        userId: one.id,
         username: 'Kasparov',
         timeControl: '3+0',
         rating: 1600,
@@ -70,8 +75,9 @@ describe('Step 5: Challenges & Matchmaking API', () => {
     const p2Res = await app.inject({
       method: 'POST',
       url: '/api/v1/matchmaking/join',
+      headers: as(two),
       payload: {
-        userId: 'u_2',
+        userId: two.id,
         username: 'Karpov',
         timeControl: '3+0',
         rating: 1620,
@@ -85,7 +91,8 @@ describe('Step 5: Challenges & Matchmaking API', () => {
     // Now verify p1 polling status reports matched
     const statusRes = await app.inject({
       method: 'GET',
-      url: '/api/v1/matchmaking/status?userId=u_1',
+      url: `/api/v1/matchmaking/status?userId=${one.id}`,
+      headers: as(one),
     });
     assert.equal(statusRes.statusCode, 200);
     const statusBody = JSON.parse(statusRes.body);

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useLayoutEffect } from 'react';
 
 export interface CategoryRatings {
   fide: number;
@@ -144,7 +144,7 @@ export function useAuth() {
     });
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     // Show the remembered user immediately (no spinner, no waiting on the network),
     // then verify in the background only if the last check is older than 30 s.
     try {

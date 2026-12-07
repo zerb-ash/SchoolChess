@@ -2,6 +2,7 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import crypto from 'node:crypto';
 import { z } from 'zod';
 import { IUserRepository } from '../auth/user-repository.js';
+import { createRoom, requireSession, validTimeControl } from '../security.js';
 
 function getTimeCategory(timeControl?: string): 'bullet' | 'blitz' | 'rapid' | 'classical' {
   if (!timeControl) return 'blitz';
@@ -19,6 +20,9 @@ interface QueuedPlayer {
   timeControl: string;
   rating: number;
   enqueuedAt: number;
+  /** last time this player's page asked about the queue */
+  seenAt: number;
+  pairing?: boolean;
   queueToken: string;
   matchedGameId?: string;
   assignedColor?: 'white' | 'black';
@@ -27,22 +31,26 @@ interface QueuedPlayer {
 const queues = new Map<string, QueuedPlayer[]>();
 const playerLookup = new Map<string, QueuedPlayer>();
 
-function processPairing(timeControl: string): void {
-  const pool = queues.get(timeControl) || [];
+// a page that stopped polling has been closed: do not pair anyone with it
+const STALE_MS = 20_000;
+
+async function processPairing(timeControl: string): Promise<void> {
+  const pool = (queues.get(timeControl) || []).filter((p) => Date.now() - p.seenAt < STALE_MS);
+  queues.set(timeControl, pool);
   if (pool.length < 2) return;
 
   const now = Date.now();
 
   for (let i = 0; i < pool.length; i++) {
     const p1 = pool[i];
-    if (p1.matchedGameId) continue;
+    if (p1.matchedGameId || p1.pairing) continue;
 
     const waitSeconds1 = Math.max(0, (now - p1.enqueuedAt) / 1000);
     const range1 = Math.min(300, 50 + Math.floor(waitSeconds1 / 2) * 25);
 
     for (let j = i + 1; j < pool.length; j++) {
       const p2 = pool[j];
-      if (p2.matchedGameId || p1.userId === p2.userId) continue;
+      if (p2.matchedGameId || p2.pairing || p1.userId === p2.userId) continue;
 
       const waitSeconds2 = Math.max(0, (now - p2.enqueuedAt) / 1000);
       const range2 = Math.min(300, 50 + Math.floor(waitSeconds2 / 2) * 25);
@@ -53,32 +61,15 @@ function processPairing(timeControl: string): void {
         const gameId = 'game_' + crypto.randomUUID();
         const p1IsWhite = Math.random() < 0.5;
 
-        p1.matchedGameId = gameId;
+        p1.pairing = p2.pairing = true;
+        queues.set(timeControl, pool.filter((p) => p !== p1 && p !== p2));
+
+        const seat = (p: QueuedPlayer) => ({ id: p.userId, username: p.username, rating: p.rating });
+        await createRoom({ gameId, white: seat(p1IsWhite ? p1 : p2), black: seat(p1IsWhite ? p2 : p1), timeControl, rated: true });
+
+        p1.matchedGameId = p2.matchedGameId = gameId;
         p1.assignedColor = p1IsWhite ? 'white' : 'black';
-
-        p2.matchedGameId = gameId;
         p2.assignedColor = p1IsWhite ? 'black' : 'white';
-
-        const whitePlayer = p1IsWhite ? p1 : p2;
-        const blackPlayer = p1IsWhite ? p2 : p1;
-
-        const gsUrl = process.env.GAME_SERVER_INTERNAL_URL || 'http://127.0.0.1:4001';
-        fetch(`${gsUrl}/internal/rooms/create`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            gameId,
-            white: { id: whitePlayer.userId, username: whitePlayer.username, rating: whitePlayer.rating },
-            black: { id: blackPlayer.userId, username: blackPlayer.username, rating: blackPlayer.rating },
-            timeControl,
-            rated: true,
-          }),
-        }).catch(() => {});
-
-        queues.set(
-          timeControl,
-          pool.filter((p) => p !== p1 && p !== p2)
-        );
         return;
       }
     }
@@ -88,7 +79,7 @@ function processPairing(timeControl: string): void {
 const JoinQueueSchema = z.object({
   userId: z.string(),
   username: z.string().min(1).max(30),
-  timeControl: z.string().min(3).max(10).default('5+0'),
+  timeControl: z.string().refine(validTimeControl, 'Invalid time control').default('5+0'),
   rating: z.number().int().min(100).max(4000).default(1600),
 });
 
@@ -99,7 +90,11 @@ export async function matchmakingRoutes(app: FastifyInstance, repo?: IUserReposi
       return reply.code(400).send({ message: 'Invalid queue request', errors: parseRes.error.format() });
     }
 
-    const { userId, username, timeControl, rating } = parseRes.data;
+    const session = requireSession(req, reply);
+    if (!session) return;
+    const { userId, timeControl, rating } = parseRes.data;
+    if (userId !== session.userId) return reply.code(403).send({ error: 'FORBIDDEN', message: 'You can only queue as yourself.' });
+    const username = session.username;
 
     let effectiveRating = rating;
     if (repo && userId && !userId.startsWith('guest_') && !userId.startsWith('anon_')) {
@@ -124,6 +119,7 @@ export async function matchmakingRoutes(app: FastifyInstance, repo?: IUserReposi
       timeControl,
       rating: effectiveRating,
       enqueuedAt: Date.now(),
+      seenAt: Date.now(),
       queueToken,
     };
 
@@ -133,7 +129,7 @@ export async function matchmakingRoutes(app: FastifyInstance, repo?: IUserReposi
     queues.get(timeControl)!.push(queuedPlayer);
     playerLookup.set(userId, queuedPlayer);
 
-    processPairing(timeControl);
+    await processPairing(timeControl);
 
     if (queuedPlayer.matchedGameId) {
       const res = {
@@ -158,6 +154,9 @@ export async function matchmakingRoutes(app: FastifyInstance, repo?: IUserReposi
     if (!userId) {
       return reply.code(400).send({ message: 'userId is required' });
     }
+    const session = requireSession(req, reply);
+    if (!session) return;
+    if (userId !== session.userId) return reply.code(403).send({ error: 'FORBIDDEN' });
 
     const player = playerLookup.get(userId);
     if (!player) {
@@ -175,7 +174,11 @@ export async function matchmakingRoutes(app: FastifyInstance, repo?: IUserReposi
       return reply.send(res);
     }
 
-    processPairing(player.timeControl);
+    player.seenAt = Date.now();
+    // a page that was slow to poll (a sleeping laptop) goes back into the pool
+    const waiting = queues.get(player.timeControl) || [];
+    if (!player.pairing && !waiting.includes(player)) queues.set(player.timeControl, [...waiting, player]);
+    await processPairing(player.timeControl);
 
     if (player.matchedGameId) {
       const res = {
@@ -206,6 +209,10 @@ export async function matchmakingRoutes(app: FastifyInstance, repo?: IUserReposi
       return reply.code(400).send({ message: 'userId is required' });
     }
 
+    const session = requireSession(req, reply);
+    if (!session) return;
+    if (body.userId !== session.userId) return reply.code(403).send({ error: 'FORBIDDEN' });
+
     const player = playerLookup.get(body.userId);
     if (player) {
       const pool = queues.get(player.timeControl) || [];
@@ -225,7 +232,7 @@ export async function matchmakingRoutes(app: FastifyInstance, repo?: IUserReposi
     let totalWaiting = 0;
 
     for (const [tc, pool] of queues.entries()) {
-      const active = pool.filter((p) => !p.matchedGameId && now - p.enqueuedAt < 10 * 60 * 1000);
+      const active = pool.filter((p) => !p.matchedGameId && now - p.seenAt < STALE_MS);
       if (active.length > 0) {
         counts[tc] = active.length;
         totalWaiting += active.length;
@@ -252,19 +259,9 @@ export function getAllMatchmakingPlayers(activeUserIds?: Set<string>): QueuedPla
   );
 }
 
-export function cancelMatchmakingForUser(userIdOrPartial: string): boolean {
-  let found = false;
-  for (const [userId, player] of playerLookup.entries()) {
-    if (userId === userIdOrPartial || userId.startsWith(userIdOrPartial) || userIdOrPartial.startsWith(userId)) {
-      const pool = queues.get(player.timeControl) || [];
-      queues.set(
-        player.timeControl,
-        pool.filter((p) => p.userId !== userId)
-      );
-      playerLookup.delete(userId);
-      found = true;
-    }
-  }
-  return found;
+export function cancelMatchmakingForUser(userId: string): boolean {
+  const player = playerLookup.get(userId);
+  if (!player) return false;
+  queues.set(player.timeControl, (queues.get(player.timeControl) || []).filter((p) => p.userId !== userId));
+  return playerLookup.delete(userId);
 }
-

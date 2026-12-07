@@ -7,6 +7,8 @@ import { challengesRoutes, getAllActiveChallenges, cancelChallenge } from './rou
 import { matchmakingRoutes, getAllMatchmakingPlayers, cancelMatchmakingForUser } from './routes/matchmaking.js';
 import { botRoutes } from './routes/bot.js';
 import { reviewRoutes } from './review/routes.js';
+import { allow, currentSession, isInternal, requireSession, tooMany } from './security.js';
+import { gameFacts, mergeProgress, emptyProgress } from './progress.js';
 import { CLASS_KEYS } from '@schoolchess/game-review';
 import { sessionStore } from './auth/session.js';
 import { IUserRepository, InMemoryUserRepository, PostgresUserRepository, ResilientUserRepository } from './auth/user-repository.js';
@@ -26,7 +28,14 @@ export function getTimeCategory(timeControl?: string): 'bullet' | 'blitz' | 'rap
 export function buildServer(userRepo?: IUserRepository) {
   const app = fastify({
     bodyLimit: 16384,
-    trustProxy: true,
+    // only nginx on this machine may tell us the client address
+    trustProxy: 'loopback',
+  });
+
+  app.addHook('onSend', async (_req, reply) => {
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('X-Frame-Options', 'DENY');
+    reply.header('Referrer-Policy', 'no-referrer');
   });
 
   // Fastify JSON body parser allowing empty bodies without 400 Bad Request
@@ -39,6 +48,13 @@ export function buildServer(userRepo?: IUserRepository) {
     } catch (err: any) {
       err.statusCode = 400;
       done(err, undefined);
+    }
+  });
+
+  // a body of `null`, a number or an array must not reach code that expects fields
+  app.addHook('preValidation', async (req) => {
+    if ((req.method === 'POST' || req.method === 'PUT') && (typeof req.body !== 'object' || req.body === null || Array.isArray(req.body))) {
+      req.body = {};
     }
   });
 
@@ -109,6 +125,8 @@ export function buildServer(userRepo?: IUserRepository) {
   });
 
   app.post('/api/v1/games/finish', async (req, reply) => {
+    // only the game server may report results
+    if (!isInternal(req)) return reply.code(403).send({ error: 'FORBIDDEN' });
     const body = req.body as {
       gameId: string;
       timeControl?: string;
@@ -137,6 +155,11 @@ export function buildServer(userRepo?: IUserRepository) {
       finalFen,
     } = body;
 
+    // a repeated report must not rate the same game twice
+    if (repo.getAllGames && (await repo.getAllGames()).some((g) => g.id === gameId)) {
+      return reply.send({ success: true, rated: false, duplicate: true, whiteRatingUpdates: {}, blackRatingUpdates: {} });
+    }
+
     const category = getTimeCategory(timeControl);
 
     const whiteUser = await repo.findById(whiteUserId);
@@ -153,6 +176,7 @@ export function buildServer(userRepo?: IUserRepository) {
       body.rated !== false &&
       !isGuestMatch &&
       termination !== 'aborted' &&
+      body.moves?.length !== 0 &&
       (result as string) !== '*';
 
     let whiteRatingUpdates: Record<string, number> = {};
@@ -221,7 +245,7 @@ export function buildServer(userRepo?: IUserRepository) {
       };
     }
 
-    if (whiteUser && blackUser && whiteUser.id !== blackUser.id && repo.recordGame) {
+    if (whiteUser && blackUser && whiteUser.id !== blackUser.id && termination !== 'aborted' && body.moves?.length !== 0 && repo.recordGame) {
       const whiteRatings = await repo.getUserRatings(whiteUser.id);
       const blackRatings = await repo.getUserRatings(blackUser.id);
       const wRating = whiteRatings.find((r) => r.system === 'fide' && r.category === category)?.rating || 200;
@@ -243,6 +267,7 @@ export function buildServer(userRepo?: IUserRepository) {
         termination,
         movesCount,
         finalFen,
+        rated: shouldRate,
         moves: Array.isArray(body.moves) ? body.moves.filter((m) => typeof m === 'string').slice(0, 600) : undefined,
         playedAt: new Date(),
       });
@@ -387,11 +412,14 @@ export function buildServer(userRepo?: IUserRepository) {
 
     return reply.send({
       reviewStats,
+      progress: user.progress ?? emptyProgress(),
+      gameFacts: gameFacts(rawGames, user.id),
       user: {
         id: user.id,
         username: user.username,
         bio: user.bio || 'No bio',
         avatarUrl: user.avatarUrl || '',
+        bannerUrl: user.bannerUrl || '',
         views: user.views || 0,
         createdAt: user.createdAt,
         lastSeenAt: isOnline ? new Date().toISOString() : (user.lastSeenAt || user.createdAt).toISOString(),
@@ -404,6 +432,8 @@ export function buildServer(userRepo?: IUserRepository) {
   });
 
   app.put('/api/v1/users/:username', async (req, reply) => {
+    const session = requireSession(req, reply);
+    if (!session) return;
     let { username } = req.params as { username: string };
     if (username.startsWith('@')) username = username.substring(1);
 
@@ -411,16 +441,45 @@ export function buildServer(userRepo?: IUserRepository) {
     if (!user) {
       return reply.code(404).send({ message: 'User not found' });
     }
-
-    const body = req.body as { bio?: string; avatarUrl?: string };
-    if (repo.updateProfile) {
-      const updated = await repo.updateProfile(user.id, body);
-      return reply.send({ user: updated });
+    if (session.userId !== user.id) {
+      return reply.code(403).send({ error: 'FORBIDDEN', message: 'You can only edit your own profile.' });
     }
 
-    return reply.send({ user });
+    const body = (req.body ?? {}) as { bio?: unknown; avatarUrl?: unknown; bannerUrl?: unknown };
+    const link = (v: unknown) => (typeof v === 'string' && /^$|^https:\/\/\S{1,500}$/.test(v) ? v : undefined);
+    const clean = {
+      bio: typeof body.bio === 'string' ? body.bio.slice(0, 300) : undefined,
+      avatarUrl: link(body.avatarUrl),
+      bannerUrl: link(body.bannerUrl),
+    };
+    const updated = (await repo.updateProfile?.(user.id, clean)) ?? user;
+    // public fields only: the stored record also holds the password hash
+    const { id, bio, avatarUrl, bannerUrl } = updated;
+    return reply.send({ user: { id, username: updated.username, bio, avatarUrl, bannerUrl } });
   });
 
+  app.put('/api/v1/progress', { bodyLimit: 400_000 }, async (req, reply) => {
+    const session = requireSession(req, reply);
+    if (!session) return;
+    if (!allow(req, `progress:${session.userId}`, 60, 60_000)) return tooMany(reply);
+    const user = await repo.findById(session.userId);
+    if (!user) return reply.code(404).send({ message: 'User not found' });
+    const ageDays = Math.floor((Date.now() - new Date(user.createdAt).getTime()) / 86_400_000);
+    // up to a month of streak may have been collected on this device before signing up
+    const progress = mergeProgress(user.progress, req.body, ageDays + 30);
+    if (JSON.stringify(progress) !== JSON.stringify(user.progress)) await repo.saveProgress?.(user.id, progress);
+    return reply.send({ progress, gameFacts: gameFacts(repo.getUserGames ? await repo.getUserGames(user.id) : [], user.id) });
+  });
+
+  app.delete('/api/v1/progress', async (req, reply) => {
+    const session = requireSession(req, reply);
+    if (!session) return;
+    await repo.saveProgress?.(session.userId, undefined);
+    return reply.send({ success: true });
+  });
+
+  // one counted view per visitor per profile per hour
+  const recentViews = new Map<string, number>();
   app.post('/api/v1/users/:username/view', async (req, reply) => {
     let { username } = req.params as { username: string };
     if (username.startsWith('@')) username = username.substring(1);
@@ -430,11 +489,15 @@ export function buildServer(userRepo?: IUserRepository) {
       return reply.code(404).send({ message: 'User not found' });
     }
 
-    const token = extractToken(req);
-    const session = token ? sessionStore.getSession(token) : null;
+    const session = currentSession(req);
     if (session && session.userId === user.id) {
       return reply.send({ views: user.views || 0, skipped: true });
     }
+
+    const viewer = `${session?.userId ?? req.ip}>${user.id}`;
+    if (Date.now() - (recentViews.get(viewer) ?? 0) < 3_600_000) return reply.send({ views: user.views || 0, skipped: true });
+    if (recentViews.size > 20_000) recentViews.clear();
+    recentViews.set(viewer, Date.now());
 
     const views = repo.incrementViews ? await repo.incrementViews(user.id) : (user.views || 0) + 1;
     return reply.send({ views });
@@ -726,7 +789,7 @@ export function buildServer(userRepo?: IUserRepository) {
     const total = completedGames.length;
     const totalPages = Math.ceil(total / limitNum) || 1;
     const start = (pageNum - 1) * limitNum;
-    const paginated = [...completedGames].reverse().slice(start, start + limitNum);
+    const paginated = completedGames.slice(start, start + limitNum);
 
     return reply.send({
       games: paginated,

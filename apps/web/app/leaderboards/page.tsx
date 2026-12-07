@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import { PageHeader } from '../../components/ui/PageHeader';
+import React, { useState, useEffect } from 'react';
 import { Trophy, Flame, Zap, Clock, Users, ChevronDown, ChevronUp, Swords, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { getApiBaseUrl } from '../../lib/config';
+import { CardGrid } from '../../components/ui/Skeleton';
 import { OwnerBadge, isOwner } from '../../components/ui/OwnerBadge';
 
 interface LeaderboardEntry {
@@ -17,25 +19,24 @@ interface LeaderboardEntry {
 }
 
 const API_BASE = getApiBaseUrl();
+const boards: Record<string, LeaderboardEntry[]> = {}; // kept between visits
 
 export default function LeaderboardsPage() {
   const [activeTab, setActiveTab] = useState<'fide' | 'chess_com' | 'lichess'>('fide');
   const [activeCat, setActiveCat] = useState<'blitz' | 'rapid' | 'bullet'>('blitz');
-  const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [entries, setEntries] = useState<LeaderboardEntry[]>(() => boards.fide_blitz ?? []);
+  const [isLoading, setIsLoading] = useState(true);
   const [showTop50, setShowTop50] = useState(false);
-
-  // In-memory cache to prevent flicker/loading jumps when toggling tabs
-  const cacheRef = useRef<Record<string, LeaderboardEntry[]>>({});
 
   useEffect(() => {
     const cacheKey = `${activeTab}_${activeCat}`;
     let isMounted = true;
 
-    if (cacheRef.current[cacheKey]) {
-      setEntries(cacheRef.current[cacheKey]);
+    if (boards[cacheKey]) {
+      setEntries(boards[cacheKey]);
       setIsLoading(false);
     } else {
+      setEntries([]);
       setIsLoading(true);
     }
 
@@ -47,14 +48,14 @@ export default function LeaderboardsPage() {
       .then((data) => {
         if (isMounted) {
           const list = data.entries || [];
-          cacheRef.current[cacheKey] = list;
+          boards[cacheKey] = list;
           setEntries(list);
           setIsLoading(false);
         }
       })
       .catch(() => {
         if (isMounted) {
-          if (!cacheRef.current[cacheKey]) {
+          if (!boards[cacheKey]) {
             setEntries([]);
           }
           setIsLoading(false);
@@ -76,27 +77,10 @@ export default function LeaderboardsPage() {
   };
 
   return (
-    <div className="w-full max-w-5xl mx-auto px-4 py-8 flex flex-col gap-6 animate-fadeIn">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-wood-800 pb-5">
-        <div>
-          <h1 className="text-3xl sm:text-4xl font-serif font-bold text-parchment-100 flex items-center gap-3">
-            <Trophy className="w-7 h-7 sm:w-8 sm:h-8 text-brass-400" />
-            <span>Leaderboards</span>
-          </h1>
-          <p className="text-xs sm:text-sm text-parchment-400 mt-1">
-            Global player rankings across {getSystemLabel(activeTab)}
-          </p>
-        </div>
-
-        <Link
-          href="/play"
-          className="self-start sm:self-auto px-4 py-2.5 rounded-xl bg-gradient-to-r from-brass-600 to-brass-500 hover:from-brass-500 hover:to-brass-400 text-wood-950 font-bold text-xs uppercase tracking-wider flex items-center gap-2 shadow-lg transition-all cursor-pointer"
-        >
-          <Swords className="w-4 h-4" />
-          <span>Play Rated Match</span>
-        </Link>
-      </div>
+    <div className="page">
+      <PageHeader title="Leaderboards" sub={`Global player rankings across ${getSystemLabel(activeTab)}`}>
+        <Link href="/play" className="btn-primary"><Swords className="w-4 h-4" />Play rated match</Link>
+      </PageHeader>
 
       {/* Rating System Tabs */}
       <div className="flex border-b border-wood-800 gap-2 sm:gap-4 overflow-x-auto pb-1 no-scrollbar">
@@ -148,12 +132,30 @@ export default function LeaderboardsPage() {
         })}
       </div>
 
+      {entries.length > 0 && (
+        <div className="grid grid-cols-3 items-end gap-2 sm:gap-4">
+          {[1, 0, 2].map(i => {
+            const row = entries[i];
+            if (!row) return <div key={i} />;
+            return (
+              <Link key={row.userId} href={`/profile/@${row.username}`} className={`card card-hover flex flex-col items-center gap-1.5 px-2 pb-4 ${i === 0 ? 'pt-6 !border-brass-500/60' : 'pt-4'}`}>
+                <span className={`relative overflow-hidden rounded-2xl flex items-center justify-center font-extrabold bg-wood-800 text-brass-400 ${i === 0 ? 'w-16 h-16 text-2xl' : 'w-12 h-12 text-lg'}`}>
+                  {row.username[0]?.toUpperCase()}
+                  {row.avatarUrl && <img src={row.avatarUrl} alt="" className="absolute inset-0 w-full h-full object-cover" onError={e => { e.currentTarget.style.display = 'none'; }} />}
+                </span>
+                <span className="max-w-full truncate text-xs sm:text-sm font-bold">{row.username}</span>
+                <span className="font-mono text-lg sm:text-2xl font-extrabold">{row.rating}</span>
+                <span className={`text-xs font-extrabold px-3 py-0.5 rounded-full ${i === 0 ? 'bg-brass-500 text-wood-950' : 'bg-wood-700'}`}>#{i + 1}</span>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+
       {/* Grand Leaderboard Card */}
       <div className="bg-wood-900 border border-wood-800 rounded-3xl overflow-hidden shadow-2xl">
         {isLoading && entries.length === 0 ? (
-          <div className="py-20 text-center text-sm text-parchment-400">
-            Loading leaderboard rankings...
-          </div>
+          <div className="p-3"><CardGrid count={8} card="h-12" cols="grid-cols-1" /></div>
         ) : entries.length === 0 ? (
           <div className="py-24 flex flex-col items-center justify-center gap-3 text-center px-4">
             <Users className="w-12 h-12 text-brass-500/40" />

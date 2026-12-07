@@ -1,5 +1,6 @@
 'use client';
 
+import { authHeaders, socketProtocols } from '../../../lib/authHeaders';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { Crown, Copy, Check, Users, Clock, Shield, Swords, ArrowRight, AlertCircle } from 'lucide-react';
@@ -74,7 +75,7 @@ export default function ChallengePage() {
 
   const handleCancelChallenge = async () => {
     try {
-      await fetch(`${API_BASE}/api/v1/challenges/${token}`, { method: 'DELETE' });
+      await fetch(`${API_BASE}/api/v1/challenges/${token}`, { method: 'DELETE', headers: authHeaders() });
     } catch {}
     router.push('/play');
   };
@@ -87,9 +88,10 @@ export default function ChallengePage() {
 
       const res = await fetch(`${API_BASE}/api/v1/challenges/${token}/accept`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({
           userId: myId,
+          guestKey: socketProtocols()[1].slice(2),
           username: myUsername,
         }),
       });

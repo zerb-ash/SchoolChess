@@ -12,7 +12,7 @@ const SubmitSchema = z.union([
   z.object({
     moves: z.array(z.string().min(2).max(10)).min(1).max(400),
     playerColor: z.enum(['w', 'b']).optional(),
-    headers: z.record(z.string().max(120)).optional(),
+    headers: z.record(z.string(), z.string().max(120)).optional(),
   }),
 ]);
 
@@ -109,8 +109,8 @@ export async function reviewRoutes(app: FastifyInstance, repo: IUserRepository, 
     const session = auth(req, reply);
     if (!session) return;
     const body = req.body as { fen?: string };
-    const fen = typeof body?.fen === 'string' ? body.fen : '';
-    try { new Chess(fen); } catch { return reply.code(400).send({ error: 'BAD_FEN', message: 'Invalid position' }); }
+    let fen = typeof body?.fen === 'string' ? body.fen : '';
+    try { fen = new Chess(fen).fen(); } catch { return reply.code(400).send({ error: 'BAD_FEN', message: 'Invalid position' }); }
     if (!evaluator.allow(session.userId)) return reply.code(429).send({ error: 'RATE_LIMIT', message: 'Too many position checks, slow down.' });
     const ev = await evaluator.evaluate(fen);
     if (!ev) return reply.code(503).send({ error: 'ENGINE_UNAVAILABLE', message: 'Engine is unavailable.' });

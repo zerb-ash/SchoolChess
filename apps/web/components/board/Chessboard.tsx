@@ -1,6 +1,8 @@
 'use client';
 
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
+import { MoveArrow } from './MoveArrow';
 import { PieceSvg, PieceSymbol } from './PieceSvg';
 import { BoardThemeColors } from '../../lib/useSettings';
 import { soundSystem } from '../../lib/audio';
@@ -23,6 +25,8 @@ export interface ChessboardProps {
   onCancelPremove?: () => void;
   getLegalMovesForSquare?: (square: string) => string[];
   disabled?: boolean;
+  /** teaching / hint arrow */
+  arrow?: { from: string; to: string } | null;
 }
 
 function parseFenBoard(fen: string): (PieceSymbol | null)[][] {
@@ -65,6 +69,7 @@ export const Chessboard: React.FC<ChessboardProps> = ({
   onCancelPremove,
   getLegalMovesForSquare,
   disabled = false,
+  arrow = null,
 }) => {
   const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
   const [pendingPromotion, setPendingPromotion] = useState<{ from: string; to: string } | null>(null);
@@ -80,6 +85,14 @@ export const Chessboard: React.FC<ChessboardProps> = ({
 
   const [hoveredSquare, setHoveredSquare] = useState<string | null>(null);
   const boardRef = useRef<HTMLDivElement | null>(null);
+  // The dragged piece is moved by writing its transform directly: no React render per pointer event.
+  const ghostRef = useRef<HTMLDivElement | null>(null);
+  const pointerRef = useRef({ x: 0, y: 0, size: 0 });
+  const placeGhost = () => {
+    const g = ghostRef.current, { x, y, size } = pointerRef.current;
+    if (g) g.style.transform = `translate3d(${x - size / 2}px, ${y - size / 2}px, 0)`;
+  };
+  const setGhost = useCallback((el: HTMLDivElement | null) => { ghostRef.current = el; placeGhost(); }, []);
   const pointerDownRef = useRef<{
     startX: number;
     startY: number;
@@ -257,34 +270,33 @@ export const Chessboard: React.FC<ChessboardProps> = ({
       piece,
       pointerType: e.pointerType,
     };
+    const board = boardRef.current;
+    if (!board) return;
+    pointerRef.current = { x: e.clientX, y: e.clientY, size: board.clientWidth / 8 };
+    // pick the piece up on press, so it is under the cursor from the first frame
+    if (piece && canSelectPiece(piece)) {
+      board.setPointerCapture(e.pointerId);
+      setDragState({ piece, fromSquare: square, currX: e.clientX, currY: e.clientY, hasMoved: false });
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
     const down = pointerDownRef.current;
     if (!down) return;
+    pointerRef.current.x = e.clientX;
+    pointerRef.current.y = e.clientY;
+    placeGhost();
+    if (!dragState) return;
 
-    const dist = Math.hypot(e.clientX - down.startX, e.clientY - down.startY);
-    const hasMoved = dist > 6;
-
-    if (hasMoved) {
+    if (!dragState.hasMoved && Math.hypot(e.clientX - down.startX, e.clientY - down.startY) <= 3) return;
+    if (!dragState.hasMoved) {
       if (longPressTimerRef.current) {
         clearTimeout(longPressTimerRef.current);
         longPressTimerRef.current = null;
       }
-
-      if (down.piece && canSelectPiece(down.piece)) {
-        setDragState({
-          piece: down.piece,
-          fromSquare: down.square,
-          currX: e.clientX,
-          currY: e.clientY,
-          hasMoved: true,
-        });
-
-        const hovered = getSquareFromCoords(e.clientX, e.clientY);
-        setHoveredSquare(hovered);
-      }
+      setDragState({ ...dragState, hasMoved: true });
     }
+    setHoveredSquare(getSquareFromCoords(e.clientX, e.clientY));
   };
 
   const handlePointerUp = (e: React.PointerEvent) => {
@@ -297,6 +309,7 @@ export const Chessboard: React.FC<ChessboardProps> = ({
     pointerDownRef.current = null;
 
     if (!down || wasLongPressRef.current) {
+      setDragState(null);
       return;
     }
 
@@ -367,7 +380,7 @@ export const Chessboard: React.FC<ChessboardProps> = ({
               highlightLastMove && lastMove && (lastMove.from === square || lastMove.to === square);
             const isKingInCheck =
               isCheck && piece && piece.endsWith('K') && piece.startsWith(turn);
-            const isBeingDragged = dragState?.fromSquare === square && dragState.hasMoved;
+            const isBeingDragged = dragState?.fromSquare === square;
             const isHoveredDestination = isDestination && hoveredSquare === square;
 
             const isRedHighlighted = redSquares.has(square);
@@ -399,12 +412,12 @@ export const Chessboard: React.FC<ChessboardProps> = ({
 
                 {/* Last move highlight */}
                 {isLastMoveSquare && (
-                  <div className="absolute inset-0 bg-yellow-400/35 pointer-events-none" />
+                  <div className="absolute inset-0 pointer-events-none" style={{ background: 'rgb(var(--hl) / 0.45)' }} />
                 )}
 
                 {/* Selected square highlight */}
                 {isSelected && (
-                  <div className="absolute inset-0 bg-brass-500/35 border-2 border-brass-400 pointer-events-none" />
+                  <div className="absolute inset-0 bg-black/20 pointer-events-none" />
                 )}
 
                 {/* Hovered legal target square */}
@@ -443,7 +456,7 @@ export const Chessboard: React.FC<ChessboardProps> = ({
                 {piece && (
                   <div
                     className={`w-full h-full flex items-center justify-center select-none ${
-                      isBeingDragged ? 'opacity-20 scale-95' : 'opacity-100 scale-100'
+                      isBeingDragged ? 'opacity-0' : ''
                     }`}
                   >
                     <PieceSvg piece={piece} />
@@ -454,9 +467,9 @@ export const Chessboard: React.FC<ChessboardProps> = ({
                 {isDestination && !isHoveredDestination && (
                   <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                     {piece ? (
-                      <div className="w-4/5 h-4/5 rounded-full border-4 border-brass-400/90 animate-scale" />
+                      <div className="w-4/5 h-4/5 rounded-full border-4 border-black/30 animate-scale" />
                     ) : (
-                      <div className="w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full bg-brass-500/85 shadow-md" />
+                      <div className="w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full bg-black/30" />
                     )}
                   </div>
                 )}
@@ -466,24 +479,18 @@ export const Chessboard: React.FC<ChessboardProps> = ({
         )}
       </div>
 
-      {/* Floating Dragged Piece Ghost under Finger / Cursor */}
-      {dragState && dragState.hasMoved && (
+      {arrow && <MoveArrow from={arrow.from} to={arrow.to} flipped={orientation === 'black'} />}
+
+      {/* Dragged piece: portalled to <body> so no parent transform can offset it */}
+      {dragState && createPortal(
         <div
-          style={{
-            position: 'fixed',
-            left: dragState.currX - 36,
-            top: dragState.currY - 36,
-            width: 72,
-            height: 72,
-            pointerEvents: 'none',
-            zIndex: 9999,
-            transform: 'scale(1.15)',
-            filter: 'drop-shadow(0 12px 24px rgba(0,0,0,0.65))',
-          }}
-          className="flex items-center justify-center"
+          ref={setGhost}
+          style={{ position: 'fixed', left: 0, top: 0, width: pointerRef.current.size, height: pointerRef.current.size, pointerEvents: 'none', zIndex: 9999, willChange: 'transform' }}
+          className="flex items-center justify-center cursor-grabbing"
         >
-          <PieceSvg piece={dragState.piece} className="w-full h-full object-contain" />
-        </div>
+          <PieceSvg piece={dragState.piece} />
+        </div>,
+        document.body
       )}
 
       {/* Pawn Promotion Dialog */}

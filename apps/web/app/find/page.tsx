@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHeader } from '../../components/ui/PageHeader';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Search, User, Trophy, Calendar, Eye, Shield, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
@@ -72,17 +73,8 @@ export default function FindPage() {
   }, [debouncedQuery, page]);
 
   return (
-    <div className="w-full max-w-5xl mx-auto px-4 py-8 flex flex-col gap-6 animate-fadeIn">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-serif font-bold text-parchment-100 flex items-center gap-2.5">
-          <Search className="w-6 h-6 text-brass-400" />
-          <span>Find Players</span>
-        </h1>
-        <p className="text-xs text-parchment-400 mt-1">
-          Search player profiles across the XChess network by username
-        </p>
-      </div>
+    <div className="page">
+      <PageHeader title="Find players" sub="Search player profiles by username" />
 
       {/* Search Input Bar */}
       <div className="relative w-full">

@@ -11,6 +11,8 @@ import { CoachBubble } from '../../../components/review/CoachBubble';
 import { ReviewMoveList } from '../../../components/review/ReviewMoveList';
 import { EvalGraph } from '../../../components/review/EvalGraph';
 import { GameReview, START_FEN } from '../../../lib/review/types';
+import { useAuth } from '../../../lib/useAuth';
+import { Avatar } from '../../../components/ui/Avatar';
 import { useAppSettings } from '../../../lib/useSettings';
 import { soundSystem } from '../../../lib/audio';
 import { exploreEngine, ExploreEval } from '../../../lib/review/exploreEngine';
@@ -33,6 +35,7 @@ function playFor(san: string, cls?: string, over = false) {
 }
 
 export default function ReviewPage() {
+  const { user } = useAuth();
   const { id } = useParams<{ id: string }>();
   useAppSettings(); // applies board theme CSS variables + sound settings
   const [review, setReview] = useState<GameReview | null>(null);
@@ -221,7 +224,9 @@ export default function ReviewPage() {
   const wLabel = review.headers.White || 'White';
   const bLabel = review.headers.Black || 'Black';
   const you = review.playerColor ?? null;
-  const nm = (n: string, c: 'w' | 'b') => (you === c ? `${n} (You)` : you ? `${n} (Opponent)` : n);
+  const nm = (n: string, c: 'w' | 'b') => (you !== c ? n : user ? (
+    <span className="inline-flex items-center gap-2"><Avatar name={user.username} url={user.avatarUrl} className="w-6 h-6" />{user.username} ({user.ratings?.fide ?? 200})</span>
+  ) : n);
   const top = flip ? nm(wLabel, 'w') : nm(bLabel, 'b');
   const bottom = flip ? nm(bLabel, 'b') : nm(wLabel, 'w');
 
@@ -243,20 +248,20 @@ export default function ReviewPage() {
   const navBtn = 'p-2.5 sm:p-2 rounded-md bg-wood-800 hover:bg-wood-700 active:scale-95 text-parchment-100 cursor-pointer';
 
   return (
-    <div className="w-full max-w-6xl mx-auto px-2 sm:px-3 py-3 flex flex-col gap-2">
+    <div className="w-full max-w-6xl mx-auto my-auto px-2 sm:px-3 py-3 flex flex-col gap-2">
       {job && !job.final && (
         <div className="flex items-center gap-3 text-xs text-parchment-300 bg-wood-900 border border-brass-500/30 rounded-lg px-3 py-2">
           <span className="animate-pulse text-brass-400">●</span>
           <span>Refining the analysis with a deeper search… {Math.round(job.progress * 100)}%. Labels may still change slightly.</span>
         </div>
       )}
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_400px] gap-x-4 gap-y-2 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,min(644px,calc(100vh-170px)))_400px] justify-center gap-x-4 gap-y-2 items-start">
       <div className="lg:col-start-1 flex flex-col gap-1">
-        <Link href="/profile" className="inline-flex items-center gap-1 text-xs text-parchment-400 hover:text-brass-300 w-fit"><ArrowLeft className="w-3 h-3" />Back</Link>
+        <Link href={user ? `/profile/@${user.username}` : '/profile'} className="inline-flex items-center gap-1 text-xs text-parchment-400 hover:text-brass-300 w-fit"><ArrowLeft className="w-3 h-3" />Back</Link>
         <div className="text-xs font-serif text-parchment-200 px-1 truncate">{top}</div>
       </div>
 
-      <div className="lg:col-start-1 lg:row-start-2 flex gap-2 items-stretch w-full lg:max-w-[calc(100vh-170px)]">
+      <div className="lg:col-start-1 lg:row-start-2 flex gap-2 items-stretch w-full">
         <div className="w-3 sm:w-4 rounded-sm overflow-hidden border border-wood-800 bg-wood-950 flex flex-col shrink-0" title={`White ${wp.toFixed(0)}%`}>
           <div className="bg-wood-900 transition-all duration-300" style={{ height: `${flip ? wp : 100 - wp}%` }} />
           <div className="bg-parchment-100 transition-all duration-300 flex-1" />
@@ -276,14 +281,14 @@ export default function ReviewPage() {
 
       {/* Panel: same height as the board on desktop */}
       <div className="lg:col-start-2 lg:row-start-2 lg:relative lg:self-stretch w-full">
-        <div className="lg:absolute lg:inset-0 overflow-y-auto flex flex-col gap-3 bg-wood-900 border border-wood-800 rounded-xl p-3 sm:p-4 shadow-xl">
+        <div className="lg:absolute lg:inset-0 overflow-y-auto flex flex-col gap-3 bg-wood-900 border border-wood-800 rounded-xl p-3 sm:p-4 shadow-xl max-lg:mb-16">
           {!started ? (
-            <ReviewSummary review={review} current={ply} onSelect={(p) => go(p)} onStart={() => go(1)} />
+            <ReviewSummary me={user ? `${user.username} (${user.ratings?.fide ?? 200})` : undefined} review={review} current={ply} onSelect={(p) => go(p)} onStart={() => go(1)} />
           ) : (
             <>
               <EvalGraph graph={review.graph} moves={review.moves} current={branch ? branch.basePly : ply} onSelect={(p) => { setPlaying(false); go(p); }} />
               {branch ? (
-                <div className="rounded-xl bg-wood-950/70 border border-brass-500/50 p-3 flex flex-col gap-2">
+                <div className="h-40 shrink-0 overflow-y-auto no-scrollbar rounded-xl bg-wood-950/70 border border-brass-500/50 p-3 flex flex-col gap-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] uppercase tracking-widest font-mono text-brass-400 font-bold">Your line (analysis)</span>
                     <span className="font-mono text-sm text-parchment-100 bg-wood-900 px-2 py-0.5 rounded">
@@ -308,11 +313,11 @@ export default function ReviewPage() {
               ) : (
                 <CoachBubble mateWinner={mateWinner} mine={!move || move.color === me} move={move} showingBest={showBest} onShowBest={() => setShowBest(s => !s)} />
               )}
-              <div className="flex-1 min-h-[150px] max-h-[260px] lg:max-h-none overflow-y-auto pr-1 rounded-lg bg-wood-950/50 p-1">
+              <div className="h-64 lg:h-auto lg:flex-1 lg:min-h-0 overflow-y-auto [scrollbar-gutter:stable] pr-1 rounded-lg bg-wood-950/50 p-1">
                 <ReviewMoveList moves={review.moves} current={branch ? branch.basePly : ply} onSelect={(p) => { setPlaying(false); go(p); }} />
               </div>
               <p className="text-[10px] text-parchment-500 text-center -mb-1">Tip: tap any piece on the board to try your own moves.</p>
-              <div className="flex items-center justify-center gap-1.5 sm:gap-2 max-lg:sticky max-lg:bottom-0 max-lg:bg-wood-900 max-lg:py-2 max-lg:border-t max-lg:border-wood-800">
+              <div className="flex items-center justify-center gap-1.5 sm:gap-2 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-[calc(4rem+env(safe-area-inset-bottom))] max-lg:z-30 max-lg:bg-wood-900 max-lg:py-2 max-lg:border-t max-lg:border-wood-800">
                 <button className={navBtn} onClick={() => { setPlaying(false); go(0); }} aria-label="First"><ChevronFirst className="w-5 h-5" /></button>
                 <button className={navBtn} onClick={() => { setPlaying(false); go(ply - 1); }} aria-label="Previous"><ChevronLeft className="w-5 h-5" /></button>
                 <button className={`${navBtn} !bg-brass-600 hover:!bg-brass-500 !text-wood-950`} onClick={() => { if (ply >= total) go(0, true); setPlaying(p => !p); }} aria-label="Auto play" title="Auto play (space)">

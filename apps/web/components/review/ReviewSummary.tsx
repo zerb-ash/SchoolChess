@@ -5,13 +5,13 @@ import { ClassBadge } from './ClassBadge';
 import { EvalGraph } from './EvalGraph';
 
 export const ReviewSummary: React.FC<{
-  review: GameReview; current: number; onSelect: (p: number) => void; onStart: () => void;
-}> = ({ review, current, onSelect, onStart }) => {
+  review: GameReview; current: number; onSelect: (p: number) => void; onStart: () => void; me?: string;
+}> = ({ me, review, current, onSelect, onStart }) => {
   const { w, b } = review.summary;
   const you = review.playerColor ?? null;
-  const tag = (c: 'w' | 'b') => (you === c ? ' (You)' : '');
-  const white = (review.headers.White || 'White') + tag('w');
-  const black = (review.headers.Black || 'Black') + tag('b');
+  const name = (c: 'w' | 'b', fallback: string) => (you === c && me ? me : fallback);
+  const white = name('w', review.headers.White || 'White');
+  const black = name('b', review.headers.Black || 'Black');
   const Acc = ({ v }: { v: number }) => (
     <div className="w-full py-1.5 rounded-md bg-parchment-100 text-wood-950 font-mono font-bold text-lg text-center">{v.toFixed(1)}</div>
   );

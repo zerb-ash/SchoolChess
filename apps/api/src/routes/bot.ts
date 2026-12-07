@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { z } from 'zod';
 import { computeBotMove } from '@schoolchess/chess-core';
 import { Chess } from 'chess.js';
+import { allow, tooMany } from '../security.js';
 
 const BotMoveSchema = z.object({
   fen: z.string().min(1),
@@ -77,16 +78,18 @@ function queryStockfishBinary(
 
 export async function botRoutes(app: FastifyInstance) {
   app.post('/api/v1/bot/move', async (req: FastifyRequest, reply: FastifyReply) => {
+    if (!allow(req, 'bot', 60, 60_000)) return tooMany(reply);
     const parse = BotMoveSchema.safeParse(req.body);
     if (!parse.success) {
       return reply.code(400).send({ message: 'Invalid move request', errors: parse.error.format() });
     }
 
-    const { fen, level, movetime } = parse.data;
+    const { level, movetime } = parse.data;
+    let { fen } = parse.data;
 
     // Check FEN validity
     try {
-      new Chess(fen);
+      fen = new Chess(fen).fen();
     } catch {
       return reply.code(400).send({ message: 'Invalid FEN string' });
     }

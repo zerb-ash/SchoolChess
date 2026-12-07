@@ -1,9 +1,9 @@
 'use client';
 
+import { PageHeader } from '../../components/ui/PageHeader';
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import {
-  ShieldAlert,
   Users,
   Swords,
   Trophy,
@@ -13,16 +13,14 @@ import {
   RefreshCw,
   Search,
   CheckCircle,
-  AlertTriangle,
   ChevronLeft,
   ChevronRight,
-  Clock,
   Eye,
-  Calendar,
   Lock,
 } from 'lucide-react';
 import { useAuth, LOCAL_STORAGE_TOKEN_KEY } from '../../lib/useAuth';
 import { getApiBaseUrl } from '../../lib/config';
+import { Avatar } from '../../components/ui/Avatar';
 
 const API_BASE = getApiBaseUrl();
 
@@ -211,12 +209,24 @@ export default function AdminPage() {
 
   useEffect(() => {
     if (user && user.username.toLowerCase() === 'admin') {
-      if (activeTab === 'overview') fetchOverview();
+      fetchOverview();
       if (activeTab === 'games') fetchGames();
       if (activeTab === 'users') fetchUsers();
       if (activeTab === 'history') fetchHistory();
     }
   }, [activeTab, user, fetchOverview, fetchGames, fetchUsers, fetchHistory]);
+
+  const [auto, setAuto] = useState(false);
+  useEffect(() => {
+    if (!auto || user?.username.toLowerCase() !== 'admin') return;
+    const t = setInterval(() => {
+      if (activeTab === 'overview') fetchOverview();
+      if (activeTab === 'games') fetchGames();
+      if (activeTab === 'users') fetchUsers();
+      if (activeTab === 'history') fetchHistory();
+    }, 10_000);
+    return () => clearInterval(t);
+  }, [auto, activeTab, user, fetchOverview, fetchGames, fetchUsers, fetchHistory]);
 
   // Force terminate a game
   const handleForceEnd = async (gameId: string) => {
@@ -274,488 +284,170 @@ export default function AdminPage() {
     );
   }
 
+  const refresh = () => {
+    if (activeTab === 'overview') fetchOverview();
+    if (activeTab === 'games') fetchGames();
+    if (activeTab === 'users') fetchUsers();
+    if (activeTab === 'history') fetchHistory();
+  };
+  const uptime = (s?: number) => (s === undefined ? '–' : s >= 86400 ? `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h` : s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m` : `${Math.floor(s / 60)}m`);
+  const date = (d: string) => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const num = (n?: number) => (n === undefined ? '–' : n.toLocaleString());
+
+  const tabs = [
+    { id: 'overview', label: 'Overview', icon: Activity, count: undefined },
+    { id: 'games', label: 'Live games', icon: Swords, count: overview?.runningGamesCount },
+    { id: 'users', label: 'Players', icon: Users, count: overview?.totalUsers },
+    { id: 'history', label: 'Match history', icon: Trophy, count: overview?.totalGames },
+  ] as const;
+
+  const pager = (page: number, total: number, set: (n: number) => void) => total > 1 && (
+    <div className="flex items-center justify-center gap-3">
+      <button className="btn-secondary" disabled={page <= 1} onClick={() => set(page - 1)}><ChevronLeft className="w-4 h-4" />Previous</button>
+      <span className="text-xs font-mono tabular-nums text-parchment-500">{page} / {total}</span>
+      <button className="btn-secondary" disabled={page >= total} onClick={() => set(page + 1)}>Next<ChevronRight className="w-4 h-4" /></button>
+    </div>
+  );
+  const empty = (text: string) => <div className="card p-12 text-center text-sm text-parchment-500">{text}</div>;
+  const head = 'hidden md:grid gap-3 px-4 py-2.5 text-[11px] font-semibold text-parchment-500 border-b border-wood-800';
+  const line = 'grid grid-cols-2 gap-x-3 gap-y-1 px-4 py-3 items-center border-b border-wood-800 last:border-0 hover:bg-wood-850 text-sm';
+
   return (
-    <div className="w-full max-w-6xl mx-auto px-4 py-8 flex flex-col gap-6 animate-fadeIn">
-      {/* Admin Title & Bar */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-wood-800 pb-5">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <ShieldAlert className="w-6 h-6 text-brass-400" />
-            <h1 className="text-2xl font-serif font-bold text-parchment-100 tracking-wide">
-              XChess Administration
-            </h1>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-brass-500/20 text-brass-300 border border-brass-500/30 uppercase tracking-widest font-bold">
-              Owner
-            </span>
-          </div>
-          <p className="text-xs text-parchment-400 mt-1">
-            Real-time platform telemetry, game management, and memory resource control
-          </p>
-        </div>
+    <div className="page">
+      <PageHeader title="Admin" sub="Live games, players and server health">
+        <button className={auto ? 'chip-on' : 'chip-off'} onClick={() => setAuto(!auto)} aria-pressed={auto}>Auto-refresh</button>
+        <button className="btn-secondary" onClick={refresh}><RefreshCw className="w-4 h-4" />Refresh</button>
+      </PageHeader>
 
-        <button
-          onClick={() => {
-            if (activeTab === 'overview') fetchOverview();
-            if (activeTab === 'games') fetchGames();
-            if (activeTab === 'users') fetchUsers();
-            if (activeTab === 'history') fetchHistory();
-          }}
-          className="px-3.5 py-1.5 rounded-xl border border-brass-500/30 bg-wood-900 hover:bg-wood-850 text-xs font-medium text-parchment-200 hover:text-parchment-100 transition-colors flex items-center gap-2 cursor-pointer shadow-sm"
-        >
-          <RefreshCw className="w-3.5 h-3.5 text-brass-400" />
-          <span>Refresh Data</span>
-        </button>
+      {actionMessage && <div className="card !border-brass-500 p-3 text-sm flex items-center gap-2" role="status"><CheckCircle className="w-4 h-4 text-brass-400 shrink-0" />{actionMessage}</div>}
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-1 p-1 card">
+        {tabs.map(t => (
+          <button key={t.id} onClick={() => setActiveTab(t.id)} className={`h-11 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors ${activeTab === t.id ? 'bg-wood-800 text-parchment-50' : 'text-parchment-500 hover:text-parchment-100'}`}>
+            <t.icon className={`w-4 h-4 ${activeTab === t.id ? 'text-brass-400' : ''}`} />{t.label}
+            {t.count !== undefined && <span className="text-[11px] font-mono px-1.5 rounded bg-wood-950">{t.count}</span>}
+          </button>
+        ))}
       </div>
 
-      {actionMessage && (
-        <div className="p-3.5 rounded-xl bg-emerald-950/40 border border-emerald-500/40 text-emerald-300 text-xs flex items-center gap-2 animate-fadeIn">
-          <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>{actionMessage}</span>
-        </div>
-      )}
-
-      {/* Navigation Tabs */}
-      <div className="flex border-b border-wood-800 gap-2 overflow-x-auto pb-1 no-scrollbar">
-        {[
-          { id: 'overview', label: 'Overview & Metrics', icon: Activity },
-          { id: 'games', label: `Live Online Games (${gamesTotal || overview?.runningGamesCount || 0})`, icon: Swords },
-          { id: 'users', label: `Users (${usersTotal || overview?.totalUsers || 0})`, icon: Users },
-          { id: 'history', label: `Completed Matches (${historyTotal || overview?.totalGames || 0})`, icon: Trophy },
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id as any)}
-              className={`py-2.5 px-4 font-serif font-bold text-xs whitespace-nowrap border-b-2 flex items-center gap-2 transition-all cursor-pointer ${
-                isActive
-                  ? 'border-brass-400 text-brass-400 bg-wood-900/40 rounded-t-lg'
-                  : 'border-transparent text-parchment-400 hover:text-parchment-200 hover:bg-wood-900/20'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5 text-brass-500" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Tab 1: Overview & Metrics */}
       {activeTab === 'overview' && (
-        <div className="flex flex-col gap-6">
-          {/* Top Metrics Cards Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <div className="p-4 rounded-xl bg-wood-900 border border-wood-800 flex flex-col gap-1 shadow-md">
-              <span className="text-[11px] text-parchment-500 uppercase tracking-wider font-semibold">Total Registered Users</span>
-              <span className="text-2xl font-serif font-bold text-parchment-100">{overview?.totalUsers ?? '...'}</span>
-              <span className="text-[10px] text-brass-400/80 mt-1">Platform player accounts</span>
-            </div>
-            <div className="p-4 rounded-xl bg-wood-900 border border-wood-800 flex flex-col gap-1 shadow-md">
-              <span className="text-[11px] text-parchment-500 uppercase tracking-wider font-semibold">Online Players</span>
-              <div className="flex items-center gap-2">
-                <span className="text-2xl font-serif font-bold text-emerald-400">{overview?.onlineCount ?? '...'}</span>
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+        <>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {[
+              ['Online now', num(overview?.onlineCount), Eye],
+              ['Running games', num(overview?.runningGamesCount), Swords],
+              ['Registered players', num(overview?.totalUsers), Users],
+              ['Matches played', num(overview?.totalGames), Trophy],
+            ].map(([label, value, Icon]: any) => (
+              <div key={label} className="card p-4 flex flex-col gap-2">
+                <span className="flex items-center justify-between text-xs text-parchment-500">{label}<Icon className="w-4 h-4 text-brass-400" /></span>
+                <span className="text-3xl font-bold tabular-nums">{value}</span>
               </div>
-              <span className="text-[10px] text-parchment-500 mt-1">Active live connections</span>
-            </div>
-            <div className="p-4 rounded-xl bg-wood-900 border border-wood-800 flex flex-col gap-1 shadow-md">
-              <span className="text-[11px] text-parchment-500 uppercase tracking-wider font-semibold">Active Running Games</span>
-              <span className="text-2xl font-serif font-bold text-brass-300">{overview?.runningGamesCount ?? 0}</span>
-              <span className="text-[10px] text-parchment-500 mt-1">Live WebSocket rooms</span>
-            </div>
-            <div className="p-4 rounded-xl bg-wood-900 border border-wood-800 flex flex-col gap-1 shadow-md">
-              <span className="text-[11px] text-parchment-500 uppercase tracking-wider font-semibold">Completed Matches</span>
-              <span className="text-2xl font-serif font-bold text-parchment-100">{overview?.totalGames ?? 0}</span>
-              <span className="text-[10px] text-parchment-500 mt-1">Total recorded in DB</span>
-            </div>
+            ))}
           </div>
-
-          {/* System & Telemetry Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="p-5 rounded-2xl bg-wood-900 border border-wood-800 flex flex-col gap-3 shadow-md">
-              <div className="flex items-center gap-2 text-sm font-serif font-bold text-parchment-100">
-                <Server className="w-4 h-4 text-brass-400" />
-                <span>Backend Server Health</span>
-              </div>
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div className="p-3 rounded-lg bg-wood-950 border border-wood-850 flex flex-col">
-                  <span className="text-[10px] text-parchment-500 uppercase">Uptime</span>
-                  <span className="font-mono text-sm font-semibold text-brass-300">
-                    {overview?.system.uptimeSeconds ? `${Math.floor(overview.system.uptimeSeconds / 60)} min` : '...'}
-                  </span>
-                </div>
-                <div className="p-3 rounded-lg bg-wood-950 border border-wood-850 flex flex-col">
-                  <span className="text-[10px] text-parchment-500 uppercase">Memory RSS</span>
-                  <span className="font-mono text-sm font-semibold text-brass-300">
-                    {overview?.system.memoryMb ? `${overview.system.memoryMb} MB` : '...'}
-                  </span>
-                </div>
-              </div>
+          <div className="grid lg:grid-cols-3 gap-3">
+            <div className="card p-4 flex flex-col gap-1">
+              <h2 className="h2 flex items-center gap-2 mb-1"><Server className="w-4 h-4 text-brass-400" />Server</h2>
+              {[
+                ['Uptime', uptime(overview?.system.uptimeSeconds)],
+                ['Memory', overview ? `${overview.system.memoryMb} MB` : '–'],
+                ['Node', overview?.system.nodeVersion ?? '–'],
+                ['Waiting in queue', num(overview?.matchmakingCount)],
+                ['Open challenges', num(overview?.challengesCount)],
+              ].map(([k, v]) => (
+                <div key={k} className="flex justify-between py-2 border-b border-wood-800 last:border-0 text-sm"><span className="text-parchment-500">{k}</span><span className="font-mono tabular-nums">{v}</span></div>
+              ))}
             </div>
-
-            {/* Currently Online Users */}
-            <div className="p-5 rounded-2xl bg-wood-900 border border-wood-800 flex flex-col gap-3 shadow-md">
-              <div className="flex items-center gap-2 text-sm font-serif font-bold text-parchment-100">
-                <Users className="w-4 h-4 text-emerald-400" />
-                <span>Currently Connected Users ({overview?.onlineUsers?.length || 0})</span>
-              </div>
-              {overview?.onlineUsers && overview.onlineUsers.length > 0 ? (
+            <div className="card p-4 lg:col-span-2 flex flex-col gap-3">
+              <h2 className="h2">Online players</h2>
+              {overview?.onlineUsers?.length ? (
                 <div className="flex flex-wrap gap-2">
-                  {overview.onlineUsers.map((name) => (
-                    <span
-                      key={name}
-                      className="text-xs px-2.5 py-1 rounded-lg bg-wood-950 border border-wood-800 text-parchment-200 font-medium flex items-center gap-1.5"
-                    >
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                      @{name}
-                    </span>
+                  {overview.onlineUsers.map(name => (
+                    <Link key={name} href={`/profile/@${name}`} className="chip-off inline-flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-brass-400" />{name}</Link>
                   ))}
                 </div>
-              ) : (
-                <span className="text-xs text-parchment-500">No users currently connected to the live tunnel.</span>
-              )}
+              ) : <p className="text-sm text-parchment-500">Nobody is online right now.</p>}
             </div>
           </div>
-        </div>
+        </>
       )}
 
-      {/* Tab 2: Live Online Games */}
       {activeTab === 'games' && (
-        <div className="flex flex-col gap-4">
-          <div className="flex items-center justify-between text-xs text-parchment-400">
-            <span>
-              Active live games, open challenges, and queued players ({gamesTotal} total)
-            </span>
-            {gamesTotalPages > 1 && (
-              <span>Page {gamesPage} of {gamesTotalPages}</span>
-            )}
-          </div>
-
-          {gamesLoading ? (
-            <div className="py-16 text-center text-xs text-parchment-500">Loading running games...</div>
-          ) : games.length === 0 ? (
-            <div className="py-20 text-center flex flex-col items-center justify-center gap-2 bg-wood-900 border border-wood-800 rounded-2xl p-6">
-              <CheckCircle className="w-10 h-10 text-emerald-500/50" />
-              <p className="text-sm font-semibold text-parchment-200">No suspended or active games</p>
-              <p className="text-xs text-parchment-500 max-w-sm">
-                Memory is clear. Active matchmaking, direct challenges, and live WebSocket games will appear here with instant termination control.
-              </p>
-            </div>
-          ) : (
-            <div className="flex flex-col gap-3">
-              {games.map((g) => {
-                const isRoom = g.type === 'live_game';
-                const isChallenge = g.type === 'challenge';
-
-                return (
-                  <div
-                    key={g.id}
-                    className="p-4 rounded-xl bg-wood-900 border border-wood-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-md"
-                  >
-                    <div className="flex flex-col gap-1.5 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${
-                            isRoom
-                              ? 'bg-amber-950/60 border-amber-500/40 text-amber-300'
-                              : isChallenge
-                              ? 'bg-blue-950/60 border-blue-500/40 text-blue-300'
-                              : 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
-                          }`}
-                        >
-                          {isRoom ? 'Live Match' : isChallenge ? 'Challenge' : 'Matchmaking Queue'}
-                        </span>
-                        <span className="font-mono text-xs text-parchment-400 truncate max-w-[200px]">
-                          ID: {g.id}
-                        </span>
-                        <span className="text-xs px-2 py-0.5 rounded bg-wood-950 text-brass-400 font-mono">
-                          {g.timeControl}
-                        </span>
-                      </div>
-
-                      {/* Players Info */}
-                      <div className="text-xs text-parchment-200 flex items-center gap-3">
-                        {isRoom && (
-                          <>
-                            <span className="font-semibold text-parchment-100">
-                              White: <span className="text-brass-300">@{g.white?.username || 'Guest'}</span> ({g.white?.rating || 200})
-                            </span>
-                            <span className="text-parchment-500">vs</span>
-                            <span className="font-semibold text-parchment-100">
-                              Black: <span className="text-brass-300">@{g.black?.username || 'Guest'}</span> ({g.black?.rating || 200})
-                            </span>
-                            {g.moveNumber !== undefined && (
-                              <span className="text-parchment-400 font-mono text-[11px]">
-                                • Move #{g.moveNumber}
-                              </span>
-                            )}
-                          </>
-                        )}
-                        {isChallenge && (
-                          <span>
-                            Creator: <span className="text-brass-300 font-semibold">@{g.creator?.username || 'Anonymous'}</span> (Code: {g.creator?.id || 'N/A'})
-                          </span>
-                        )}
-                        {g.type === 'matchmaking' && (
-                          <span>
-                            Queued Player: <span className="text-brass-300 font-semibold">@{g.player?.username}</span> (Rating: {g.player?.rating})
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Force End Action */}
-                    <button
-                      onClick={() => handleForceEnd(g.id)}
-                      className="px-3 py-1.5 rounded-lg bg-salon-crimson/30 hover:bg-salon-crimson/50 border border-salon-crimson/60 text-red-200 hover:text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-                    >
-                      <Trash2 className="w-3.5 h-3.5 text-red-400" />
-                      <span>Force End Game</span>
-                    </button>
+        <>
+          {games.length === 0 ? empty(gamesLoading ? 'Loading…' : 'No live games, open challenges or queued players.') : (
+            <div className="grid md:grid-cols-2 gap-3">
+              {games.map(g => (
+                <div key={g.id} className="card p-4 flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="px-2 py-1 rounded-md bg-wood-800 font-semibold">{g.type === 'live_game' ? 'Live game' : g.type === 'challenge' ? 'Open challenge' : 'In queue'}</span>
+                    <span className="font-mono text-brass-300">{g.timeControl}{g.moveNumber !== undefined ? ` · move ${g.moveNumber}` : ''}</span>
                   </div>
-                );
-              })}
+                  <div className="text-sm font-semibold">
+                    {g.type === 'live_game' ? <>{g.white?.username || 'Guest'} <span className="text-parchment-500 font-normal">({g.white?.rating || 200}) vs</span> {g.black?.username || 'Guest'} <span className="text-parchment-500 font-normal">({g.black?.rating || 200})</span></>
+                      : g.type === 'challenge' ? `Created by ${g.creator?.username || 'anonymous'}`
+                      : <>{g.player?.username} <span className="text-parchment-500 font-normal">({g.player?.rating})</span></>}
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-mono text-parchment-600 truncate">{g.id}</span>
+                    <button onClick={() => handleForceEnd(g.id)} className="btn !min-h-[34px] !text-xs border-salon-crimson/60 text-red-300 hover:bg-salon-crimson/20 shrink-0"><Trash2 className="w-3.5 h-3.5" />End</button>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
-
-          {/* Pagination */}
-          {gamesTotalPages > 1 && (
-            <div className="flex items-center justify-center gap-2 mt-4 pt-4 border-t border-wood-800">
-              <button
-                onClick={() => setGamesPage((p) => Math.max(1, p - 1))}
-                disabled={gamesPage <= 1}
-                className="px-3 py-1.5 rounded-lg border border-wood-700 bg-wood-900 text-xs font-semibold text-parchment-300 hover:text-parchment-100 hover:bg-wood-850 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer transition-colors"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-                <span>Previous</span>
-              </button>
-              <span className="text-xs font-mono text-parchment-400 px-3">
-                {gamesPage} / {gamesTotalPages}
-              </span>
-              <button
-                onClick={() => setGamesPage((p) => Math.min(gamesTotalPages, p + 1))}
-                disabled={gamesPage >= gamesTotalPages}
-                className="px-3 py-1.5 rounded-lg border border-wood-700 bg-wood-900 text-xs font-semibold text-parchment-300 hover:text-parchment-100 hover:bg-wood-850 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer transition-colors"
-              >
-                <span>Next</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-        </div>
+          {pager(gamesPage, gamesTotalPages, setGamesPage)}
+        </>
       )}
 
-      {/* Tab 3: Users Management */}
       {activeTab === 'users' && (
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-            <div className="relative flex-1 max-w-md">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-parchment-500" />
-              <input
-                type="text"
-                value={usersSearch}
-                onChange={(e) => {
-                  setUsersSearch(e.target.value);
-                  setUsersPage(1);
-                }}
-                placeholder="Search user by name..."
-                className="w-full pl-9 pr-3 py-2 rounded-xl bg-wood-900 border border-wood-700 text-xs text-parchment-100 placeholder:text-parchment-500 focus:outline-none focus:border-brass-400"
-              />
-            </div>
-            <span className="text-xs text-parchment-400 self-end sm:self-center">
-              Total {usersTotal} user{usersTotal === 1 ? '' : 's'}
-            </span>
-          </div>
-
-          {usersLoading ? (
-            <div className="py-16 text-center text-xs text-parchment-500">Loading user directory...</div>
-          ) : users.length === 0 ? (
-            <div className="py-16 text-center text-xs text-parchment-500 bg-wood-900 rounded-2xl border border-wood-800">
-              No users matching search.
-            </div>
-          ) : (
-            <div className="bg-wood-900 border border-wood-800 rounded-2xl overflow-x-auto shadow-xl">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-wood-950 border-b border-wood-800 text-parchment-400 uppercase font-semibold text-[11px]">
-                  <tr>
-                    <th className="py-3 px-4">Player</th>
-                    <th className="py-3 px-4">Blitz ELO</th>
-                    <th className="py-3 px-4">Rapid ELO</th>
-                    <th className="py-3 px-4">Games</th>
-                    <th className="py-3 px-4">Joined</th>
-                    <th className="py-3 px-4">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-wood-800/60 font-medium">
-                  {users.map((u) => {
-                    const joined = new Date(u.createdAt).toLocaleDateString('en-US', {
-                      month: 'short',
-                      day: 'numeric',
-                      year: 'numeric',
-                    });
-
-                    return (
-                      <tr key={u.id} className="hover:bg-wood-850/50 transition-colors">
-                        <td className="py-3 px-4">
-                          <Link href={`/profile/@${u.username}`} className="flex items-center gap-2.5 group">
-                            <div className="relative w-7 h-7 rounded-full bg-wood-950 border border-brass-500/40 flex items-center justify-center font-bold text-brass-400 text-xs overflow-hidden">
-                              {u.avatarUrl ? (
-                                <img src={u.avatarUrl} alt="" className="w-full h-full object-cover" />
-                              ) : (
-                                u.username.charAt(0).toUpperCase()
-                              )}
-                            </div>
-                            <span className="font-semibold text-parchment-100 group-hover:text-brass-300 transition-colors">
-                              @{u.username}
-                            </span>
-                          </Link>
-                        </td>
-                        <td className="py-3 px-4 font-mono font-bold text-brass-400">{u.ratings.fideBlitz}</td>
-                        <td className="py-3 px-4 font-mono text-parchment-300">{u.ratings.fideRapid}</td>
-                        <td className="py-3 px-4 font-mono text-parchment-400">{u.gamesCount}</td>
-                        <td className="py-3 px-4 text-parchment-400">{joined}</td>
-                        <td className="py-3 px-4">
-                          {u.isOnline ? (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-950/60 border border-emerald-500/50 text-emerald-300">
-                              Online
-                            </span>
-                          ) : (
-                            <span className="text-[10px] text-parchment-500">Offline</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+        <>
+          <label className="relative max-w-md">
+            <Search className="w-4 h-4 absolute left-3 top-3 text-parchment-500" />
+            <input value={usersSearch} onChange={e => { setUsersSearch(e.target.value); setUsersPage(1); }} placeholder="Search players" aria-label="Search players" className="custom-input w-full h-10 pl-9 pr-3 text-sm" />
+          </label>
+          {users.length === 0 ? empty(usersLoading ? 'Loading…' : 'No players match that search.') : (
+            <div className="card overflow-hidden">
+              <div className={`${head} grid-cols-[2fr_1fr_1fr_1fr_1.2fr]`}><span>Player</span><span>Blitz</span><span>Rapid</span><span>Games</span><span>Joined</span></div>
+              {users.map(u => (
+                <div key={u.id} className={`${line} md:grid-cols-[2fr_1fr_1fr_1fr_1.2fr]`}>
+                  <Link href={`/profile/@${u.username}`} className="col-span-2 md:col-span-1 flex items-center gap-2.5 min-w-0 font-semibold">
+                    <span className="relative shrink-0">
+                      <Avatar url={u.avatarUrl} name={u.username} />
+                      {u.isOnline && <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-brass-400 border-2 border-wood-900" title="Online" />}
+                    </span>
+                    <span className="truncate">{u.username}</span>
+                  </Link>
+                  <span className="font-mono tabular-nums"><span className="md:hidden text-parchment-500 font-sans text-xs">Blitz </span>{u.ratings.fideBlitz}</span>
+                  <span className="font-mono tabular-nums"><span className="md:hidden text-parchment-500 font-sans text-xs">Rapid </span>{u.ratings.fideRapid}</span>
+                  <span className="font-mono tabular-nums"><span className="md:hidden text-parchment-500 font-sans text-xs">Games </span>{u.gamesCount}</span>
+                  <span className="text-parchment-500 text-xs">{date(u.createdAt)}</span>
+                </div>
+              ))}
             </div>
           )}
-
-          {/* Users Pagination */}
-          {usersTotalPages > 1 && (
-            <div className="flex items-center justify-center gap-2 mt-4 pt-4 border-t border-wood-800">
-              <button
-                onClick={() => setUsersPage((p) => Math.max(1, p - 1))}
-                disabled={usersPage <= 1}
-                className="px-3 py-1.5 rounded-lg border border-wood-700 bg-wood-900 text-xs font-semibold text-parchment-300 hover:text-parchment-100 hover:bg-wood-850 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer transition-colors"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-                <span>Previous</span>
-              </button>
-              <span className="text-xs font-mono text-parchment-400 px-3">
-                {usersPage} / {usersTotalPages}
-              </span>
-              <button
-                onClick={() => setUsersPage((p) => Math.min(usersTotalPages, p + 1))}
-                disabled={usersPage >= usersTotalPages}
-                className="px-3 py-1.5 rounded-lg border border-wood-700 bg-wood-900 text-xs font-semibold text-parchment-300 hover:text-parchment-100 hover:bg-wood-850 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer transition-colors"
-              >
-                <span>Next</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-        </div>
+          {pager(usersPage, usersTotalPages, setUsersPage)}
+        </>
       )}
 
-      {/* Tab 4: Completed Matches History */}
       {activeTab === 'history' && (
-        <div className="flex flex-col gap-4">
-          <div className="flex items-center justify-between text-xs text-parchment-400">
-            <span>Completed game records ({historyTotal} recorded matches)</span>
-            {historyTotalPages > 1 && (
-              <span>Page {historyPage} of {historyTotalPages}</span>
-            )}
-          </div>
-
-          {historyLoading ? (
-            <div className="py-16 text-center text-xs text-parchment-500">Loading match history...</div>
-          ) : history.length === 0 ? (
-            <div className="py-16 text-center text-xs text-parchment-500 bg-wood-900 rounded-2xl border border-wood-800">
-              No completed online games yet.
-            </div>
-          ) : (
-            <div className="bg-wood-900 border border-wood-800 rounded-2xl overflow-x-auto shadow-xl">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-wood-950 border-b border-wood-800 text-parchment-400 uppercase font-semibold text-[11px]">
-                  <tr>
-                    <th className="py-3 px-4">Game</th>
-                    <th className="py-3 px-4">Time Control</th>
-                    <th className="py-3 px-4">White Player</th>
-                    <th className="py-3 px-4">Black Player</th>
-                    <th className="py-3 px-4">Result</th>
-                    <th className="py-3 px-4">Moves</th>
-                    <th className="py-3 px-4">Date</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-wood-800/60 font-medium">
-                  {history.map((h) => {
-                    const playedDate = new Date(h.playedAt).toLocaleDateString('en-US', {
-                      month: 'short',
-                      day: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    });
-
-                    return (
-                      <tr key={h.id} className="hover:bg-wood-850/50 transition-colors">
-                        <td className="py-3 px-4 font-mono text-parchment-400 truncate max-w-[120px]">{h.id}</td>
-                        <td className="py-3 px-4 font-mono font-bold text-brass-400">{h.timeControl}</td>
-                        <td className="py-3 px-4 text-parchment-200">
-                          @{h.whiteUsername} ({h.whiteRating})
-                        </td>
-                        <td className="py-3 px-4 text-parchment-200">
-                          @{h.blackUsername} ({h.blackRating})
-                        </td>
-                        <td className="py-3 px-4">
-                          <span
-                            className={`px-2 py-0.5 rounded text-[11px] font-bold ${
-                              h.result === '1-0'
-                                ? 'bg-amber-950/60 text-amber-300 border border-amber-500/30'
-                                : h.result === '0-1'
-                                ? 'bg-blue-950/60 text-blue-300 border border-blue-500/30'
-                                : 'bg-wood-800 text-parchment-300'
-                            }`}
-                          >
-                            {h.result} ({h.termination})
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 font-mono text-parchment-400">{h.movesCount || 0}</td>
-                        <td className="py-3 px-4 text-parchment-400">{playedDate}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+        <>
+          {history.length === 0 ? empty(historyLoading ? 'Loading…' : 'No completed online games yet.') : (
+            <div className="card overflow-hidden">
+              <div className={`${head} grid-cols-[2fr_2fr_1.5fr_.8fr_.6fr_1fr]`}><span>White</span><span>Black</span><span>Result</span><span>Time</span><span>Moves</span><span>Date</span></div>
+              {history.map(h => (
+                <div key={h.id} className={`${line} md:grid-cols-[2fr_2fr_1.5fr_.8fr_.6fr_1fr]`}>
+                  <span className="truncate"><span className="inline-block w-2.5 h-2.5 rounded-sm bg-parchment-100 mr-2" />{h.whiteUsername} <span className="text-parchment-500">{h.whiteRating}</span></span>
+                  <span className="truncate"><span className="inline-block w-2.5 h-2.5 rounded-sm bg-black border border-wood-600 mr-2" />{h.blackUsername} <span className="text-parchment-500">{h.blackRating}</span></span>
+                  <span><b className="font-mono">{h.result}</b> <span className="text-xs text-parchment-500">{h.termination.replace(/_/g, ' ')}</span></span>
+                  <span className="font-mono">{h.timeControl}</span>
+                  <span className="font-mono text-parchment-500">{h.movesCount || 0}</span>
+                  <span className="text-xs text-parchment-500">{date(h.playedAt)}</span>
+                </div>
+              ))}
             </div>
           )}
-
-          {/* History Pagination */}
-          {historyTotalPages > 1 && (
-            <div className="flex items-center justify-center gap-2 mt-4 pt-4 border-t border-wood-800">
-              <button
-                onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
-                disabled={historyPage <= 1}
-                className="px-3 py-1.5 rounded-lg border border-wood-700 bg-wood-900 text-xs font-semibold text-parchment-300 hover:text-parchment-100 hover:bg-wood-850 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer transition-colors"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-                <span>Previous</span>
-              </button>
-              <span className="text-xs font-mono text-parchment-400 px-3">
-                {historyPage} / {historyTotalPages}
-              </span>
-              <button
-                onClick={() => setHistoryPage((p) => Math.min(historyTotalPages, p + 1))}
-                disabled={historyPage >= historyTotalPages}
-                className="px-3 py-1.5 rounded-lg border border-wood-700 bg-wood-900 text-xs font-semibold text-parchment-300 hover:text-parchment-100 hover:bg-wood-850 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer transition-colors"
-              >
-                <span>Next</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-        </div>
+          {pager(historyPage, historyTotalPages, setHistoryPage)}
+        </>
       )}
     </div>
   );

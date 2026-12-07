@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { eq, sql } from 'drizzle-orm';
+import { writeFileAtomic } from '../storage.js';
+import type { ProgressData } from '../progress.js';
 import { DatabaseInstance, users, userRatings, userStatistics, userSettings } from '@schoolchess/database';
 
 export interface UserRecord {
@@ -10,6 +12,7 @@ export interface UserRecord {
   createdAt: Date;
   bio?: string;
   avatarUrl?: string;
+  bannerUrl?: string;
   views?: number;
   lastSeenAt?: Date;
   /**
@@ -17,6 +20,7 @@ export interface UserRecord {
    * [reviewedGames, accuracySum x10, then one counter per class in CLASS_KEYS order]
    */
   rv?: number[];
+  progress?: ProgressData;
 }
 
 export interface UserRatingSummary {
@@ -47,6 +51,8 @@ export interface CompletedGameRecord {
   accuracyWhite?: number;
   accuracyBlack?: number;
   finalFen?: string;
+  /** Missing on games stored before this field existed; those were rated. */
+  rated?: boolean;
   /** Which players' reviews are already counted in their totals: bit 1 = white, bit 2 = black. */
   rv?: number;
   /** SAN move list from the standard start position (used by Game Review). */
@@ -68,12 +74,14 @@ export interface IUserRepository {
     newVolatility?: number
   ): Promise<void>;
   getAllUsers?(): Promise<UserRecord[]>;
-  updateProfile?(userId: string, data: { bio?: string; avatarUrl?: string }): Promise<UserRecord | null>;
+  updateProfile?(userId: string, data: { bio?: string; avatarUrl?: string; bannerUrl?: string }): Promise<UserRecord | null>;
   incrementViews?(userId: string): Promise<number>;
   recordGame?(game: CompletedGameRecord): Promise<void>;
   getUserGames?(userId: string): Promise<CompletedGameRecord[]>;
   getAllGames?(): Promise<CompletedGameRecord[]>;
   updateLastSeen?(userId: string, date: Date): Promise<void>;
+  saveProgress?(userId: string, progress: ProgressData | undefined): Promise<void>;
+  setPasswordHash?(userId: string, passwordHash: string): Promise<void>;
   /** Adds one reviewed game to the player's totals; returns false if that game was already counted. */
   recordReviewStats?(userId: string, gameId: string, color: 'w' | 'b', counts: number[], accuracy: number): Promise<boolean>;
 }
@@ -206,23 +214,20 @@ export class InMemoryUserRepository implements IUserRepository {
         }
       }
     } catch (e) {
-      console.warn('Failed to load in-memory storage from disk:', e);
+      // Starting empty here would overwrite every account on the next save. Stop instead.
+      throw new Error(`Data file ${this.dataFilePath} is unreadable; restore it from a backup. ${e}`);
     }
   }
 
   private saveToDisk(): void {
     if (this.dataFilePath === ':memory:') return;
     try {
-      const dir = path.dirname(this.dataFilePath);
-      if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
-      }
       const data = {
         users: Array.from(this.users.values()),
         ratings: Object.fromEntries(this.ratings.entries()),
         games: this.games,
       };
-      fs.writeFileSync(this.dataFilePath, JSON.stringify(data, null, 2), 'utf8');
+      writeFileAtomic(this.dataFilePath, JSON.stringify(data));
     } catch (e) {
       console.warn('Failed to save in-memory storage to disk:', e);
     }
@@ -322,11 +327,13 @@ export class InMemoryUserRepository implements IUserRepository {
     return Array.from(this.users.values());
   }
 
-  async updateProfile(userId: string, data: { bio?: string; avatarUrl?: string }): Promise<UserRecord | null> {
+  async updateProfile(userId: string, data: { bio?: string; avatarUrl?: string; bannerUrl?: string }): Promise<UserRecord | null> {
     const user = this.users.get(userId);
     if (!user) return null;
     if (data.bio !== undefined) user.bio = data.bio;
     if (data.avatarUrl !== undefined) user.avatarUrl = data.avatarUrl;
+    // banner: https image link or empty to clear
+    if (data.bannerUrl !== undefined && /^$|^https:\/\/\S{1,500}$/.test(data.bannerUrl)) user.bannerUrl = data.bannerUrl;
     user.lastSeenAt = new Date();
     this.saveToDisk();
     return user;
@@ -374,6 +381,20 @@ export class InMemoryUserRepository implements IUserRepository {
     user.rv = rv;
     this.saveToDisk();
     return true;
+  }
+
+  async saveProgress(userId: string, progress: ProgressData | undefined): Promise<void> {
+    const user = this.users.get(userId);
+    if (!user) return;
+    user.progress = progress;
+    this.saveToDisk();
+  }
+
+  async setPasswordHash(userId: string, passwordHash: string): Promise<void> {
+    const user = this.users.get(userId);
+    if (!user) return;
+    user.passwordHash = passwordHash;
+    this.saveToDisk();
   }
 
   async updateLastSeen(userId: string, date: Date): Promise<void> {
@@ -458,7 +479,7 @@ export class ResilientUserRepository implements IUserRepository {
     return this.inMemory.getAllUsers();
   }
 
-  async updateProfile(userId: string, data: { bio?: string; avatarUrl?: string }): Promise<UserRecord | null> {
+  async updateProfile(userId: string, data: { bio?: string; avatarUrl?: string; bannerUrl?: string }): Promise<UserRecord | null> {
     return this.inMemory.updateProfile(userId, data);
   }
 
@@ -484,6 +505,14 @@ export class ResilientUserRepository implements IUserRepository {
 
   async updateLastSeen(userId: string, date: Date): Promise<void> {
     return this.inMemory.updateLastSeen(userId, date);
+  }
+
+  async saveProgress(userId: string, progress: ProgressData | undefined): Promise<void> {
+    return this.inMemory.saveProgress(userId, progress);
+  }
+
+  async setPasswordHash(userId: string, passwordHash: string): Promise<void> {
+    return this.inMemory.setPasswordHash(userId, passwordHash);
   }
 }
 

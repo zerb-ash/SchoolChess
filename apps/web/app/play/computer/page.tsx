@@ -12,12 +12,18 @@ import { useAppSettings } from '../../../lib/useSettings';
 import { soundSystem } from '../../../lib/audio';
 import { evaluatePosition, PositionEvaluation } from '@schoolchess/chess-core';
 import { stockfishService, BOT_LEVEL_CONFIGS, BotLevelConfig } from '../../../lib/stockfishService';
-import { Bot, RotateCcw, Flag, ArrowUpDown, Clock, Trophy, ChevronRight, Zap } from 'lucide-react';
+import { Bot, RotateCcw, Flag, ArrowUpDown, Trophy, Undo2, Lightbulb } from 'lucide-react';
+import { completeQuest, patchProgress } from '../../../lib/progress';
+import { useAuth } from '../../../lib/useAuth';
+import { Avatar } from '../../../components/ui/Avatar';
 
 export default function PlayComputerPage() {
   const { currentThemeColors: themeColors, settings } = useAppSettings();
 
   const router = useRouter();
+  const { user } = useAuth();
+  const myName = user?.username ?? 'You';
+  const myElo = user?.ratings?.fide ?? (user ? 200 : null);
   useEffect(() => { stockfishService.warmUp(); }, []);
   const [botLevel, setBotLevel] = useState(1);
   const [playerSide, setPlayerSide] = useState<'white' | 'black'>('white');
@@ -196,275 +202,139 @@ export default function PlayComputerPage() {
   const moveHistory = useMemo(() => chess.history(), [fen]);
   const currentBot = BOT_LEVEL_CONFIGS.find((b) => b.level === botLevel) || BOT_LEVEL_CONFIGS[2];
 
+  const [hint, setHint] = useState<{ from: string; to: string } | null>(null);
+  const [hinting, setHinting] = useState(false);
+  useEffect(() => { setHint(null); }, [fen]);
+  useEffect(() => {
+    if (!gameOver) return;
+    if (moveHistory.length >= 10) completeQuest('bot');
+    const color = playerSide === 'white' ? 'w' : 'b';
+    const outcome = gameOver.result === '1/2-1/2' ? 'draw' : (gameOver.result === '1-0') === (color === 'w') ? 'win' : 'loss';
+    if (outcome === 'win' && moveHistory.length >= 10) patchProgress(p => { p.bot += 1; });
+  }, [gameOver]);
+
+  const handleHint = async () => {
+    setHinting(true);
+    const asked = chess.fen();
+    try {
+      const best = await stockfishService.getMove(asked, 8);
+      if (chess.fen() === asked) setHint({ from: best.from, to: best.to });
+    } catch {} finally { setHinting(false); }
+  };
+
+  const canTakeback = !isBotThinking && !gameOver && moveHistory.length >= (playerSide === 'white' ? 2 : 3);
+  const handleTakeback = () => {
+    if (!canTakeback) return;
+    chess.undo();
+    chess.undo();
+    const prev = chess.history({ verbose: true }).pop();
+    setLastMove(prev ? { from: prev.from, to: prev.to } : null);
+    setFen(chess.fen());
+  };
+
+  const reviewGameNow = () => {
+    const id = stashComputerGame({
+      moves: moveHistory,
+      playerColor: playerSide === 'white' ? 'w' : 'b',
+      headers: {
+        White: playerSide === 'white' ? myName : `Computer · ${currentBot.name}`,
+        Black: playerSide === 'black' ? myName : `Computer · ${currentBot.name}`,
+        Result: gameOver!.result,
+      },
+    });
+    router.push(`/review/${id}`);
+  };
+
   const topColor = orientation === 'white' ? 'black' : 'white';
   const bottomColor = orientation === 'white' ? 'white' : 'black';
 
-  const isTopPlayer = playerSide === topColor;
-  const isBottomPlayer = playerSide === bottomColor;
-
-  const topLabel = isTopPlayer
-    ? `You - ${topColor === 'white' ? 'White' : 'Black'}`
-    : `${currentBot.name} - ${topColor === 'white' ? 'White' : 'Black'}`;
-
-  const bottomLabel = isBottomPlayer
-    ? `You - ${bottomColor === 'white' ? 'White' : 'Black'}`
-    : `${currentBot.name} - ${bottomColor === 'white' ? 'White' : 'Black'}`;
-
-  const topElo = isTopPlayer ? 'Player' : `Elo: ${currentBot.elo}`;
-  const bottomElo = isBottomPlayer ? 'Player' : `Elo: ${currentBot.elo}`;
+  const playerRow = (color: 'white' | 'black') => {
+    const mine = playerSide === color;
+    const active = turn === color[0] && !gameOver;
+    return (
+      <div className={`w-full flex items-center gap-2.5 pl-2 pr-0.5 py-1 border-l-4 ${active ? 'border-brass-500' : 'border-transparent'}`}>
+        {mine ? <Avatar name={myName} url={user?.avatarUrl} /> : <span className="w-8 h-8 rounded flex items-center justify-center shrink-0 bg-wood-800 text-mint-300"><Bot className="w-5 h-5" /></span>}
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-bold truncate">{mine ? myName : currentBot.name}<span className="ml-2 text-xs font-mono text-parchment-500">{mine ? myElo : currentBot.elo}</span></div>
+          <div className="h-6"><CapturedPieces captured={color === 'white' ? whiteCaptured : blackCaptured} advantage={color === 'white' ? whiteAdvantage : blackAdvantage} /></div>
+        </div>
+        {!mine && isBotThinking && <span className="text-xs text-brass-400 animate-pulse font-bold">Thinking…</span>}
+      </div>
+    );
+  };
 
   return (
-    <div className="w-full max-w-7xl mx-auto flex flex-col lg:flex-row items-center lg:items-start justify-center gap-4 sm:gap-6 py-3 sm:py-6 px-2 sm:px-4">
-      {/* Left Column: Bot Difficulty Picker */}
-      <div className="w-full max-w-[min(100vw-16px,calc(100vh-220px))] sm:max-w-[540px] md:max-w-[620px] lg:max-w-none lg:w-72 flex flex-col gap-4 order-2 lg:order-1">
-        <div className="bg-wood-900 border border-wood-800 rounded-2xl p-4 shadow-xl flex flex-col gap-3">
-          <h2 className="text-xs font-serif font-bold uppercase tracking-wider text-parchment-300 flex items-center gap-2">
-            <Bot className="w-4 h-4 text-brass-400" />
-            <span>Select Bot Opponent</span>
-          </h2>
-
-          <div className="flex flex-col gap-2 max-h-[480px] overflow-y-auto pr-1">
-            {BOT_LEVEL_CONFIGS.map((bot) => (
-              <button
-                key={bot.level}
-                onClick={() => setBotLevel(bot.level)}
-                className={`p-2.5 rounded-xl border text-left transition-all flex flex-col gap-1 cursor-pointer ${
-                  botLevel === bot.level
-                    ? 'border-brass-400 bg-wood-850 shadow-md ring-1 ring-brass-400/20'
-                    : 'border-wood-800 bg-wood-950/60 hover:bg-wood-850'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-parchment-100">{bot.name}</span>
-                  <span
-                    className={`text-[10px] px-1.5 py-0.5 rounded font-mono ${
-                      bot.level === 8
-                        ? 'bg-salon-crimson/20 text-red-300 border border-salon-crimson/30 font-bold'
-                        : 'bg-wood-950 text-brass-400'
-                    }`}
-                  >
-                    ~{bot.elo} Elo
-                  </span>
-                </div>
-                <p className="text-[10px] text-parchment-400 leading-tight">
-                  {bot.desc}
-                </p>
-              </button>
-            ))}
+    <div className="w-full mx-auto my-auto flex flex-col lg:flex-row lg:items-start justify-center gap-3 sm:gap-5 px-2 sm:px-4 py-2 sm:py-5">
+      <div className="flex flex-col gap-1.5 w-full max-w-[min(100%,calc(100dvh-260px),640px)] min-w-[280px] mx-auto lg:mx-0">
+        {playerRow(topColor)}
+        <div className="flex gap-1.5 items-stretch">
+          <div className="w-4 sm:w-7 shrink-0 flex flex-col">
+            <EvaluationBar score={evalResult.score} text={evalResult.text} isCheckmate={evalResult.isCheckmate} orientation={orientation} />
           </div>
-        </div>
-      </div>
-
-      {/* Middle Column: Board & Eval Bar */}
-      <div className="flex flex-col items-center w-full max-w-[min(100vw-16px,calc(100vh-220px))] sm:max-w-[540px] md:max-w-[620px] order-1 lg:order-2">
-        {/* Top Header */}
-        <div className="w-full flex items-center justify-between mb-1.5 sm:mb-2 px-1">
-          <div className="flex items-center gap-2">
-            <div
-              className={`w-3 h-3 rounded-full ${
-                topColor === 'black' ? 'bg-wood-950 border border-brass-500/40' : 'bg-parchment-100 shadow'
-              }`}
-            />
-            <span className="text-xs font-serif font-bold text-parchment-300">
-              {topLabel}
-            </span>
-            <CapturedPieces
-              captured={topColor === 'white' ? whiteCaptured : blackCaptured}
-              advantage={topColor === 'white' ? whiteAdvantage : blackAdvantage}
-            />
-            {isBotThinking && !isTopPlayer && (
-              <span className="text-[10px] text-brass-400 animate-pulse font-mono flex items-center gap-1">
-                <Bot className="w-3 h-3" />
-                <span>Thinking...</span>
-              </span>
-            )}
-            {turn === (topColor === 'white' ? 'w' : 'b') && !gameOver && (
-              <span className="w-2 h-2 rounded-full bg-brass-400 animate-ping" />
-            )}
-          </div>
-          <span className="text-[11px] font-mono text-parchment-400">
-            {topElo}
-          </span>
-        </div>
-
-        {/* Board with Eval Bar */}
-        <div className="w-full flex gap-2 sm:gap-3 items-stretch justify-center">
-          <div className="w-6 sm:w-8 md:w-10 shrink-0 flex flex-col">
-            <EvaluationBar
-              score={evalResult.score}
-              text={evalResult.text}
-              isCheckmate={evalResult.isCheckmate}
-              orientation={orientation}
-            />
-          </div>
-
           <div className="flex-1 min-w-0">
             <Chessboard
-              fen={fen}
-              orientation={orientation}
-              themeColors={themeColors}
-              showCoordinates={settings.showCoordinates}
-              highlightLastMove={settings.highlightLastMove}
-              highlightLegalMoves={settings.highlightLegalMoves}
-              autoQueen={settings.autoQueenPromotion}
-              lastMove={lastMove}
-              isCheck={isCheck}
-              turn={turn}
-              onMakeMove={handleMakeMove}
-              getLegalMovesForSquare={getLegalMovesForSquare}
+              fen={fen} orientation={orientation} themeColors={themeColors}
+              showCoordinates={settings.showCoordinates} highlightLastMove={settings.highlightLastMove}
+              highlightLegalMoves={settings.highlightLegalMoves} autoQueen={settings.autoQueenPromotion}
+              lastMove={lastMove} premove={hint} isCheck={isCheck} turn={turn}
+              onMakeMove={handleMakeMove} getLegalMovesForSquare={getLegalMovesForSquare}
               disabled={!!gameOver || !isPlayerTurn || isBotThinking}
             />
           </div>
         </div>
-
-        {/* Bottom Header */}
-        <div className="w-full flex items-center justify-between mt-2 px-1">
-          <div className="flex items-center gap-2">
-            <div
-              className={`w-3 h-3 rounded-full ${
-                bottomColor === 'white' ? 'bg-parchment-100 shadow' : 'bg-wood-950 border border-brass-500/40'
-              }`}
-            />
-            <span className="text-xs font-serif font-bold text-parchment-100">
-              {bottomLabel}
-            </span>
-            <CapturedPieces
-              captured={bottomColor === 'white' ? whiteCaptured : blackCaptured}
-              advantage={bottomColor === 'white' ? whiteAdvantage : blackAdvantage}
-            />
-            {turn === (bottomColor === 'white' ? 'w' : 'b') && !gameOver && (
-              <span className="w-2 h-2 rounded-full bg-brass-400 animate-ping" />
-            )}
-          </div>
-
-          <div className="flex items-center gap-3">
-            <span className="text-[11px] font-mono text-parchment-400">
-              {bottomElo}
-            </span>
-            <button
-              onClick={handleToggleFlip}
-              className="p-1.5 bg-wood-900 hover:bg-wood-850 text-parchment-300 rounded-lg border border-wood-800 text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
-              title="Flip Board View"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span className="text-[10px]">Flip Board</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Game Over Banner */}
-        {gameOver && (
-          <div className="w-full mt-4 p-4 rounded-xl bg-wood-900 border border-brass-500/40 text-center flex items-center justify-center gap-3 animate-fadeIn shadow-2xl">
-            <Trophy className="w-5 h-5 text-brass-400" />
-            <span className="font-serif font-bold text-parchment-100 text-sm">
-              Game Over: {gameOver.result} ({gameOver.reason})
-            </span>
-            <button
-              onClick={() => {
-                const level = BOT_LEVEL_CONFIGS.find((c) => c.level === botLevel);
-                const id = stashComputerGame({
-                  moves: moveHistory,
-                  playerColor: playerSide === 'white' ? 'w' : 'b',
-                  headers: {
-                    White: playerSide === 'white' ? 'You' : `Computer${level ? ' · ' + level.name : ''}`,
-                    Black: playerSide === 'black' ? 'You' : `Computer${level ? ' · ' + level.name : ''}`,
-                    Result: gameOver.result,
-                  },
-                });
-                router.push(`/review/${id}`);
-              }}
-              disabled={moveHistory.length < 2}
-              className="ml-2 px-3 py-1.5 rounded-lg border border-brass-500/60 text-brass-300 hover:bg-brass-500/10 disabled:opacity-40 text-[11px] font-serif font-bold uppercase tracking-wider cursor-pointer"
-            >
-              Game Review
-            </button>
-          </div>
-        )}
+        {playerRow(bottomColor)}
       </div>
 
-      {/* Right Column: Move History, Play As, and Actions */}
-      <div className="w-full lg:w-72 flex flex-col gap-4 order-3">
-        {/* Move History */}
-        <div className="bg-wood-900 border border-wood-800 rounded-xl p-4 shadow-xl flex flex-col h-[260px]">
-          <h3 className="text-xs font-serif font-bold uppercase tracking-wider text-parchment-400 mb-2">
-            Move History ({Math.ceil(moveHistory.length / 2)})
-          </h3>
-
-          <div className="flex-1 overflow-y-auto pr-1 space-y-1 font-mono text-xs">
-            {moveHistory.length === 0 ? (
-              <p className="text-parchment-500 italic text-center py-10">Make your first move...</p>
-            ) : (
-              <div className="grid grid-cols-2 gap-x-2 gap-y-1">
-                {Array.from({ length: Math.ceil(moveHistory.length / 2) }).map((_, i) => (
-                  <React.Fragment key={i}>
-                    <div className="flex items-center gap-2 p-1.5 rounded bg-wood-950 text-parchment-300">
-                      <span className="text-parchment-500 w-4 text-right">{i + 1}.</span>
-                      <span className="text-parchment-100 font-semibold">{moveHistory[i * 2]}</span>
-                    </div>
-                    <div className="flex items-center gap-2 p-1.5 rounded bg-wood-950 text-parchment-300">
-                      {moveHistory[i * 2 + 1] ? (
-                        <span className="text-parchment-100 font-semibold">{moveHistory[i * 2 + 1]}</span>
-                      ) : (
-                        <span className="text-parchment-500">...</span>
-                      )}
-                    </div>
-                  </React.Fragment>
-                ))}
-              </div>
-            )}
+      <div className="w-full lg:w-80 flex flex-col gap-3">
+        {gameOver && (
+          <div className="card !border-brass-500/60 p-4 flex flex-col gap-3 text-center animate-pop">
+            <Trophy className="w-7 h-7 text-brass-400 mx-auto" />
+            <div className="h2 capitalize">{gameOver.reason}</div>
+            <button onClick={reviewGameNow} disabled={moveHistory.length < 2} className="btn-primary">Game Review</button>
+            <button onClick={handleRestart} className="btn-secondary">Rematch</button>
           </div>
+        )}
+
+        <div className="grid grid-cols-4 gap-2">
+          {[
+            { label: hinting ? '…' : 'Hint', icon: Lightbulb, onClick: handleHint, disabled: hinting || !!gameOver || !isPlayerTurn || isBotThinking },
+            { label: 'Undo', icon: Undo2, onClick: handleTakeback, disabled: !canTakeback },
+            { label: 'Flip', icon: ArrowUpDown, onClick: handleToggleFlip, disabled: false },
+            { label: 'Resign', icon: Flag, onClick: handleResign, disabled: !!gameOver || !moveHistory.length },
+          ].map(({ label, icon: Icon, onClick, disabled }) => (
+            <button key={label} onClick={onClick} disabled={disabled} className="btn-secondary !flex-col !gap-1 !px-1 !min-h-[52px] !text-xs"><Icon className="w-5 h-5" />{label}</button>
+          ))}
         </div>
 
-        {/* Play As Side Selection */}
-        <div className="bg-wood-900 border border-wood-800 rounded-2xl p-4 shadow-xl flex flex-col gap-2.5">
-          <span className="text-[11px] font-serif font-bold uppercase tracking-wider text-parchment-400">Play As</span>
+        <div className="card p-3 flex lg:flex-col gap-1.5 overflow-auto lg:h-44 font-mono text-sm">
+          {moveHistory.length === 0 ? (
+            <span className="text-parchment-500 text-xs">Make your first move.</span>
+          ) : (
+            Array.from({ length: Math.ceil(moveHistory.length / 2) }).map((_, i) => (
+              <div key={i} className="flex gap-3 shrink-0 px-1"><span className="text-parchment-600 w-6">{i + 1}.</span><span className="lg:w-16">{moveHistory[i * 2]}</span><span className="lg:w-16">{moveHistory[i * 2 + 1]}</span></div>
+            ))
+          )}
+        </div>
+
+        <div className="card p-3 flex flex-col gap-3">
+          <h2 className="h2">Opponent</h2>
+          <div className="grid grid-cols-4 gap-2">
+            {BOT_LEVEL_CONFIGS.map(bot => (
+              <button key={bot.level} onClick={() => setBotLevel(bot.level)} title={bot.desc}
+                className={`rounded-xl border py-2 flex flex-col items-center cursor-pointer transition ${botLevel === bot.level ? 'border-brass-500 bg-wood-800' : 'border-wood-800 bg-wood-950/60 hover:border-wood-600'}`}>
+                <Bot className={`w-5 h-5 ${botLevel === bot.level ? 'text-brass-400' : 'text-parchment-500'}`} />
+                <span className="text-xs font-mono font-bold">{bot.elo}</span>
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-parchment-400"><b className="text-parchment-100">{currentBot.name}.</b> {currentBot.desc}</p>
           <div className="grid grid-cols-2 gap-2">
-            <button
-              onClick={() => handleStartNewGame('white')}
-              className={`py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                playerSide === 'white'
-                  ? 'border-brass-400 bg-wood-850 text-parchment-100 shadow'
-                  : 'border-wood-800 bg-wood-950 text-parchment-400 hover:text-parchment-200'
-              }`}
-            >
-              <div className="w-3.5 h-3.5 rounded-full bg-parchment-100 shadow border border-wood-700" />
-              <span>White</span>
-            </button>
-            <button
-              onClick={() => handleStartNewGame('black')}
-              className={`py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                playerSide === 'black'
-                  ? 'border-brass-400 bg-wood-850 text-parchment-100 shadow'
-                  : 'border-wood-800 bg-wood-950 text-parchment-400 hover:text-parchment-200'
-              }`}
-            >
-              <div className="w-3.5 h-3.5 rounded-full bg-wood-950 border border-brass-500/40" />
-              <span>Black</span>
-            </button>
+            {(['white', 'black'] as const).map(side => (
+              <button key={side} onClick={() => handleStartNewGame(side)} className={playerSide === side ? 'chip-on' : 'chip-off'}>New as {side}</button>
+            ))}
           </div>
-        </div>
-
-        {/* Actions */}
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            onClick={handleRestart}
-            className="py-2.5 px-2 bg-wood-900 hover:bg-wood-850 text-parchment-300 rounded-xl border border-wood-800 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-          >
-            <RotateCcw className="w-4 h-4 text-brass-400" />
-            <span>New Game</span>
-          </button>
-
-          <button
-            onClick={handleResign}
-            disabled={!!gameOver}
-            className="py-2.5 px-2 rounded-xl border border-wood-800 bg-wood-900 hover:bg-wood-850 text-parchment-300 text-xs font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-40 cursor-pointer"
-          >
-            <Flag className="w-4 h-4 text-salon-crimson" />
-            <span>Resign</span>
-          </button>
         </div>
       </div>
     </div>
   );
 }
-

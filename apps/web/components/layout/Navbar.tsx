@@ -1,276 +1,194 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Crown, Play, Swords, Trophy, Settings, LogOut, UserPlus, LogIn, ChevronDown, Bot, User, Search, ShieldAlert, Menu, X } from 'lucide-react';
+import { Home, Play, Swords, Trophy, Settings, LogOut, UserPlus, LogIn, Bot, User, Search, ShieldAlert, Menu, Puzzle, GraduationCap, Flame, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { useAppSettings } from '../../lib/useSettings';
 import { useAuth } from '../../lib/useAuth';
 import { usePresence } from '../../lib/usePresence';
 import { AuthModal } from '../auth/AuthModal';
 import { ChessCrownIcon } from '../icons/ChessCrownIcon';
 import { OwnerBadge, isOwner } from '../ui/OwnerBadge';
+import { useProgress, recordVisit } from '../../lib/progress';
+import { useAccountSync } from '../../lib/sync';
+import { Avatar } from '../ui/Avatar';
+import { CommandPalette, OPEN_PALETTE } from './CommandPalette';
 
 export const Navbar: React.FC = () => {
   usePresence();
+  useAppSettings(); // applies the player's theme on every page
   const pathname = usePathname();
   const { user, logout, loading } = useAuth();
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('register');
-  const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const progress = useProgress();
+  useAccountSync(user?.id);
 
-  interface NavLinkItem {
-    href: string;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-    onClick?: () => void;
-  }
+  const [collapsed, setCollapsed] = useState(false);
+  const [animate, setAnimate] = useState(false); // no slide on first paint
+  useEffect(() => { setCollapsed(localStorage.getItem('xchess_side') === '1'); const t = setTimeout(() => setAnimate(true), 50); return () => clearTimeout(t); }, []);
+  useEffect(() => { if (user) recordVisit(); }, [user?.id]);
+  const toggleSide = () => {
+    localStorage.setItem('xchess_side', collapsed ? '0' : '1');
+    document.documentElement.toggleAttribute('data-side', false);
+    if (!collapsed) document.documentElement.setAttribute('data-side', 'closed');
+    setCollapsed(!collapsed);
+  };
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleSide(); } };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  });
 
-  const navLinks: NavLinkItem[] = [
-    { href: '/', label: 'Home', icon: Crown },
+  const profileHref = user ? `/profile/@${user.username}` : '/profile';
+  const links: { href: string; label: string; icon: typeof Home; only?: string }[] = [
+    { href: '/', label: 'Home', icon: Home },
     { href: '/play', label: 'Play', icon: Play },
-    { href: '/play/computer', label: 'Computer', icon: Bot },
+    { href: '/play/computer', label: 'Bots', icon: Bot },
+    { href: '/puzzles', label: 'Puzzles', icon: Puzzle },
+    { href: '/learn', label: 'Learn', icon: GraduationCap },
     { href: '/sandbox', label: 'Sandbox', icon: Swords },
-    { href: '/leaderboards', label: 'Leaderboards', icon: Trophy },
-    { href: '/find', label: 'Find', icon: Search },
-    user
-      ? {
-          href: `/profile/@${user.username}`,
-          label: 'Profile',
-          icon: User,
-        }
-      : {
-          href: '/settings',
-          label: 'Settings',
-          icon: Settings,
-        },
+    { href: '/leaderboards', label: 'Rankings', icon: Trophy },
+    { href: '/find', label: 'Players', icon: Search },
+    // until React knows who this is, member links are drawn but CSS decides (layout.tsx marks <html>)
+    ...(user || loading ? [{ href: profileHref, label: 'Profile', icon: User, only: user ? '' : 'member-link' }] : []),
+    { href: '/settings', label: 'Settings', icon: Settings },
+    ...(user?.username?.toLowerCase() === 'admin' || loading ? [{ href: '/admin', label: 'Admin', icon: ShieldAlert, only: user ? '' : 'admin-link' }] : []),
   ];
+  const tabs = [links[0], links[1], links[3], links[4]];
+  const isActive = (href: string) => decodeURIComponent(pathname) === href;
 
   const openAuth = (mode: 'login' | 'register') => {
     setAuthModalMode(mode);
     setAuthModalOpen(true);
-    setDropdownOpen(false);
-    setMobileMenuOpen(false);
+    setSheetOpen(false);
   };
+
+  const logo = (
+    <Link href="/" className="inline-flex items-center gap-2 select-none">
+      <span className="w-8 h-8 rounded-lg bg-brass-500 text-white p-1.5"><ChessCrownIcon className="w-full h-full block" /></span>
+      <span className="font-serif text-2xl uppercase tracking-wide text-parchment-50">XChess</span>
+    </Link>
+  );
+
+  const streak = (
+    <Link href="/achievements" title="Sign-in streak" className="inline-flex items-center gap-1 px-2.5 h-9 rounded-full bg-wood-900 border border-wood-800 text-xs font-bold">
+      <Flame className={`w-4 h-4 ${progress.streak ? 'text-brass-500 fill-brass-500/40' : 'text-parchment-600'}`} />{progress.streak}
+    </Link>
+  );
+
+  const row = 'flex items-center gap-3 shrink-0 h-10 pl-[12px] rounded-lg text-sm font-semibold whitespace-nowrap overflow-hidden';
+  const label_ = 'side-label whitespace-nowrap transition-opacity duration-200 delay-100';
+
+  const account = loading ? (
+    <div className="h-11 rounded-xl bg-wood-900 animate-pulse" />
+  ) : user ? (
+    <div className="flex items-center gap-2">
+      <Link href={profileHref} onClick={() => setSheetOpen(false)} className="flex-1 min-w-0 flex items-center gap-2.5 p-2 rounded-xl hover:bg-wood-850">
+        <span className="relative w-9 h-9 rounded-lg overflow-hidden bg-wood-800 flex items-center justify-center font-bold text-brass-400 shrink-0">
+          {user.username.charAt(0).toUpperCase()}
+          {user.avatarUrl && <img src={user.avatarUrl} alt="" className="absolute inset-0 w-full h-full object-cover" onError={e => { e.currentTarget.style.display = 'none'; }} />}
+        </span>
+        <span className="min-w-0">
+          <span className="flex items-center gap-1 text-sm font-bold truncate">{user.username}{isOwner(user.username) && <OwnerBadge size="xs" />}</span>
+          <span className="block text-xs text-parchment-500 font-mono">{user.ratings?.fide || 200}</span>
+        </span>
+      </Link>
+      <button onClick={() => { logout(); setSheetOpen(false); }} aria-label="Sign out" title="Sign out" className="w-11 h-11 rounded-xl text-parchment-500 hover:text-red-400 hover:bg-wood-850 flex items-center justify-center cursor-pointer"><LogOut className="w-4 h-4" /></button>
+    </div>
+  ) : (
+    <div className="flex flex-col gap-2.5">
+      <button onClick={() => openAuth('register')} className="btn-primary w-full"><UserPlus className="w-4 h-4" />Sign up free</button>
+      <button onClick={() => openAuth('login')} className="btn-secondary w-full"><LogIn className="w-4 h-4" />Log in</button>
+    </div>
+  );
 
   return (
     <>
-      <header className="sticky top-0 z-40 w-full border-b border-wood-800/80 bg-wood-950/90 backdrop-blur-md">
-        <div className="w-full px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          {/* Far Left: XChess Logo */}
-          <div className="flex items-center justify-start min-w-[140px] sm:min-w-[180px]">
-            <Link href="/" className="inline-flex items-baseline gap-2 group select-none">
-              <span className="w-5 h-5 sm:w-6 sm:h-6 inline-block shrink-0 text-parchment-100 group-hover:text-brass-300 transition-colors align-baseline translate-y-[1px]">
-                <ChessCrownIcon className="w-full h-full block" />
-              </span>
-              <span className="font-serif text-lg sm:text-xl font-bold tracking-wider text-parchment-100 group-hover:text-brass-300 transition-colors leading-none">
-                X<span className="text-brass-400 font-normal">Chess</span>
-              </span>
+      {/* Desktop sidebar (collapsible, Ctrl+B). Icons never move: only the width and label opacity change. */}
+      <aside className={`hidden lg:flex fixed inset-y-0 left-0 z-40 flex-col gap-1 py-4 px-3 overflow-hidden bg-black border-r-2 border-brass-600 ${animate ? 'transition-[width] duration-300 ease-in-out' : ''} w-[var(--side)]`}>
+        <Link href="/" aria-label="Home" className="flex items-center gap-2 h-11 mb-2 pl-1.5 shrink-0">
+          <span className="w-8 h-8 shrink-0 rounded-lg bg-brass-500 text-white p-1.5"><ChessCrownIcon className="w-full h-full block" /></span>
+          <span className={`font-serif text-2xl uppercase tracking-wide text-parchment-50 ${label_}`}>XChess</span>
+        </Link>
+        <button onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE))} title="Search (Ctrl+K)" aria-label="Search" className={`${row} mb-1 border border-wood-800 text-parchment-500 hover:border-wood-600 cursor-pointer`}>
+          <Search className="w-[18px] h-[18px] shrink-0" /><span className={label_}>Search</span><kbd className={`ml-auto mr-2 font-mono text-[10px] border border-wood-700 rounded px-1 ${label_}`}>Ctrl K</kbd>
+        </button>
+        <nav className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar flex flex-col gap-0.5">
+          {links.map(({ href, label, icon: Icon, only = '' }) => (
+            <Link key={href} href={href} title={collapsed ? label : undefined} aria-label={label}
+              className={`relative ${only} ${row} ${isActive(href) ? 'bg-mint-500 text-white' : 'text-parchment-400 hover:bg-wood-850 hover:text-parchment-100'}`}>
+              <Icon className={`w-[18px] h-[18px] shrink-0 ${isActive(href) ? 'text-white' : ''}`} /><span className={label_}>{label}</span>
             </Link>
-          </div>
-
-          {/* Centered Navigation Links */}
-          <nav className="hidden md:flex items-center justify-center flex-1 gap-1">
-            {navLinks.map((link) => {
-              const Icon = link.icon;
-              const isActive = pathname === link.href;
-              return (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  onClick={link.onClick}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs uppercase tracking-wider font-medium flex items-center gap-2 border transition-colors duration-150 select-none outline-none focus:outline-none ${
-                    isActive
-                      ? 'bg-wood-850 text-brass-300 border-brass-500/40 font-semibold shadow-sm'
-                      : 'border-transparent text-parchment-400 hover:text-brass-300 hover:bg-wood-900/60'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5 text-brass-500 shrink-0" />
-                  <span>{link.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
-
-          {/* Far Right: User Auth / Account & Mobile Menu Toggle */}
-          <div className="flex items-center justify-end min-w-[140px] sm:min-w-[200px] gap-2">
-            {loading ? (
-              <div className="w-20 h-7 bg-wood-900 rounded-md animate-pulse" />
-            ) : user ? (
-              <div className="relative">
-                <button
-                  onClick={() => setDropdownOpen(!dropdownOpen)}
-                  className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-wood-700 bg-wood-900 hover:bg-wood-850 text-xs text-parchment-200 transition-colors cursor-pointer"
-                >
-                  <div className="relative w-6 h-6 rounded-full overflow-hidden bg-wood-950 border border-brass-500/40 flex items-center justify-center text-[10px] shrink-0">
-                    <span className="font-bold text-brass-400 select-none">
-                      {user.username.charAt(0).toUpperCase()}
-                    </span>
-                    {user.avatarUrl && (
-                      <img
-                        src={user.avatarUrl}
-                        alt={user.username}
-                        className="absolute inset-0 w-full h-full object-cover"
-                        onError={(e) => {
-                          e.currentTarget.style.display = 'none';
-                        }}
-                      />
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1 max-w-[80px] sm:max-w-none">
-                    <span className="font-medium tracking-wide truncate">{user.username}</span>
-                    {isOwner(user.username) && <OwnerBadge size="xs" />}
-                  </div>
-                  <span className="hidden sm:inline-block text-[10px] px-1.5 py-0.5 rounded bg-wood-950 border border-wood-800 text-brass-400 font-mono">
-                    {user.ratings?.fide || 200}
-                  </span>
-                  <ChevronDown className="w-3.5 h-3.5 text-parchment-500" />
-                </button>
-
-                {dropdownOpen && (
-                  <div className="absolute right-0 mt-2 w-48 rounded-xl bg-wood-900 border border-brass-500/20 shadow-xl shadow-black/80 py-1.5 z-50 animate-fadeIn text-xs">
-                    <div className="px-3 py-2 border-b border-wood-800 text-parchment-400">
-                      <div className="text-[10px] uppercase tracking-wider text-parchment-500">Signed in as</div>
-                      <div className="font-semibold text-parchment-100 truncate flex items-center gap-1.5">
-                        <span>@{user.username}</span>
-                        {isOwner(user.username) && <OwnerBadge size="xs" />}
-                      </div>
-                    </div>
-                    <Link
-                      href={`/profile/@${user.username}`}
-                      onClick={() => setDropdownOpen(false)}
-                      className="flex items-center gap-2 px-3 py-2 text-parchment-300 hover:text-parchment-100 hover:bg-wood-850 transition-colors"
-                    >
-                      <User className="w-4 h-4 text-brass-500" />
-                      <span>Profile</span>
-                    </Link>
-                    {user.username.toLowerCase() === 'admin' && (
-                      <Link
-                        href="/admin"
-                        onClick={() => setDropdownOpen(false)}
-                        className="flex items-center gap-2 px-3 py-2 text-brass-400 hover:text-brass-200 hover:bg-wood-850 transition-colors font-medium"
-                      >
-                        <ShieldAlert className="w-4 h-4 text-brass-400" />
-                        <span>Admin Panel</span>
-                      </Link>
-                    )}
-                    <Link
-                      href="/settings"
-                      onClick={() => setDropdownOpen(false)}
-                      className="flex items-center gap-2 px-3 py-2 text-parchment-300 hover:text-parchment-100 hover:bg-wood-850 transition-colors"
-                    >
-                      <Settings className="w-4 h-4 text-brass-500" />
-                      <span>Settings</span>
-                    </Link>
-                    <button
-                      onClick={() => {
-                        logout();
-                        setDropdownOpen(false);
-                      }}
-                      className="w-full flex items-center gap-2 px-3 py-2 text-red-400 hover:bg-wood-850 transition-colors text-left cursor-pointer"
-                    >
-                      <LogOut className="w-4 h-4" />
-                      <span>Sign Out</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <button
-                  onClick={() => openAuth('login')}
-                  className="px-2.5 sm:px-3 py-1.5 rounded-lg border border-wood-700 bg-wood-900 hover:bg-wood-850 text-xs font-medium text-parchment-300 hover:text-parchment-100 transition-colors flex items-center gap-1.5 cursor-pointer"
-                >
-                  <LogIn className="w-3.5 h-3.5 text-brass-500" />
-                  <span>Sign In</span>
-                </button>
-                <button
-                  onClick={() => openAuth('register')}
-                  className="hidden sm:flex px-3.5 py-1.5 rounded-lg bg-brass-600 hover:bg-brass-500 text-wood-950 text-xs font-bold transition-all shadow-sm items-center gap-1.5 cursor-pointer"
-                >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  <span>Create Account</span>
-                </button>
-              </div>
-            )}
-
-            {/* Mobile Hamburger Button */}
-            <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="md:hidden p-2 rounded-lg bg-wood-900 border border-wood-700 text-parchment-300 hover:text-parchment-100 transition-colors ml-1 cursor-pointer"
-              aria-label="Toggle navigation"
-            >
-              {mobileMenuOpen ? <X className="w-5 h-5 text-brass-400" /> : <Menu className="w-5 h-5 text-brass-400" />}
-            </button>
-          </div>
+          ))}
+        </nav>
+        <button onClick={toggleSide} title={collapsed ? 'Expand sidebar (Ctrl+B)' : 'Collapse sidebar (Ctrl+B)'} aria-label="Toggle sidebar" aria-expanded={!collapsed} className={`${row} text-parchment-500 hover:text-parchment-100 hover:bg-wood-850 cursor-pointer`}>
+          <PanelLeftOpen className="side-closed-only w-[18px] h-[18px] shrink-0" /><PanelLeftClose className="side-open-only w-[18px] h-[18px] shrink-0" /><span className={label_}>Collapse</span>
+        </button>
+        <div className="pt-3 mt-1 border-t border-wood-800 shrink-0">
+          {user ? (
+            <div className="flex items-center h-11">
+              <Link href={profileHref} title={user.username} className="flex-1 min-w-0 flex items-center gap-2.5 pl-1">
+                <Avatar name={user.username} url={user.avatarUrl} className="w-9 h-9 !rounded-lg" />
+                <span className={`min-w-0 ${label_}`}>
+                  <span className="flex items-center gap-1 text-sm font-bold truncate">{user.username}{isOwner(user.username) && <OwnerBadge size="xs" />}</span>
+                  <span className="flex items-center gap-2 text-xs text-parchment-500 font-mono">{user.ratings?.fide || 200}<span className="inline-flex items-center gap-0.5" title="Sign-in streak"><Flame className="w-3 h-3 text-brass-500" />{progress.streak}</span></span>
+                </span>
+              </Link>
+              <button onClick={logout} tabIndex={collapsed ? -1 : 0} aria-label="Sign out" title="Sign out" className={`w-9 h-9 shrink-0 rounded-lg text-parchment-500 hover:text-red-400 hover:bg-wood-850 flex items-center justify-center cursor-pointer ${label_}`}><LogOut className="w-4 h-4" /></button>
+            </div>
+          ) : (
+            <>
+            {loading && <div aria-hidden className="account-ghost"><i /><span className={label_}><b /><small /></span></div>}
+            <div className={`flex flex-col gap-2 ${loading ? 'guest-only' : ''}`}>
+              <button onClick={() => openAuth('register')} title="Sign up free" className={`${row} bg-mint-600 text-parchment-50 hover:bg-mint-500 cursor-pointer`}><UserPlus className="w-[18px] h-[18px] shrink-0" /><span className={label_}>Sign up free</span></button>
+              <button onClick={() => openAuth('login')} title="Log in" className={`${row} border border-wood-700 hover:bg-wood-850 cursor-pointer`}><LogIn className="w-[18px] h-[18px] shrink-0" /><span className={label_}>Log in</span></button>
+            </div>
+            </>
+          )}
         </div>
+      </aside>
 
-        {/* Mobile Navigation Drawer */}
-        {mobileMenuOpen && (
-          <div className="md:hidden w-full border-t border-wood-800 bg-wood-950/95 backdrop-blur-xl px-4 py-3 flex flex-col gap-1.5 animate-fadeIn shadow-2xl">
-            {navLinks.map((link) => {
-              const Icon = link.icon;
-              const isActive = pathname === link.href;
-              return (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  onClick={(e) => {
-                    if (link.onClick) {
-                      e.preventDefault();
-                      link.onClick();
-                    }
-                    setMobileMenuOpen(false);
-                  }}
-                  className={`px-3.5 py-2.5 rounded-xl text-xs uppercase tracking-wider font-medium flex items-center gap-3 transition-colors duration-150 ${
-                    isActive
-                      ? 'bg-wood-850 text-brass-300 border border-brass-500/40 font-semibold shadow-inner'
-                      : 'text-parchment-300 hover:text-brass-300 hover:bg-wood-900 border border-transparent'
-                  }`}
-                >
-                  <Icon className="w-4 h-4 text-brass-400" />
-                  <span>{link.label}</span>
-                </Link>
-              );
-            })}
-            {user?.username?.toLowerCase() === 'admin' && (
-              <Link
-                href="/admin"
-                onClick={() => setMobileMenuOpen(false)}
-                className="px-3.5 py-2.5 rounded-xl text-xs uppercase tracking-wider font-semibold flex items-center gap-3 bg-wood-900 border border-brass-500/30 text-brass-400 hover:text-brass-200 hover:bg-wood-850"
-              >
-                <ShieldAlert className="w-4 h-4 text-brass-400" />
-                <span>Admin Panel</span>
-              </Link>
-            )}
-            {user && (
-              <Link
-                href="/settings"
-                onClick={() => setMobileMenuOpen(false)}
-                className="px-3.5 py-2.5 rounded-xl text-xs uppercase tracking-wider font-medium flex items-center gap-3 text-parchment-400 hover:text-parchment-200 hover:bg-wood-900"
-              >
-                <Settings className="w-4 h-4 text-brass-500" />
-                <span>Settings</span>
-              </Link>
-            )}
-            {!user && (
-              <button
-                onClick={() => openAuth('register')}
-                className="mt-1 px-3.5 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 bg-brass-600 hover:bg-brass-500 text-wood-950 transition-all shadow"
-              >
-                <UserPlus className="w-4 h-4" />
-                <span>Create Free Account</span>
-              </button>
-            )}
-          </div>
-        )}
+      {/* Mobile top bar */}
+      <header className="lg:hidden sticky top-0 z-40 h-14 px-3 flex items-center justify-between bg-wood-950/95 backdrop-blur border-b border-wood-800">
+        {logo}
+        <div className="flex items-center gap-2">
+          {streak}
+          <button onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE))} aria-label="Search" className="w-10 h-10 flex items-center justify-center rounded-full bg-wood-900 border border-wood-800"><Search className="w-4 h-4" /></button>
+          {!loading && !user && <button onClick={() => openAuth('login')} className="h-9 px-3 rounded-full bg-brass-500 text-wood-950 text-xs font-bold">Log in</button>}
+        </div>
       </header>
 
-      <AuthModal
-        isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        defaultMode={authModalMode}
-      />
+      {/* Mobile bottom tabs */}
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-5 bg-wood-900/98 backdrop-blur border-t border-wood-800 pb-[env(safe-area-inset-bottom)]">
+        {tabs.map(({ href, label, icon: Icon }) => (
+          <Link key={href} href={href} onClick={() => setSheetOpen(false)} className={`h-16 flex flex-col items-center justify-center gap-1 text-[11px] font-bold ${isActive(href) && !sheetOpen ? 'text-brass-400' : 'text-parchment-500'}`}>
+            <Icon className="w-5 h-5" />{label}
+          </Link>
+        ))}
+        <button onClick={() => setSheetOpen(o => !o)} className={`h-16 flex flex-col items-center justify-center gap-1 text-[11px] font-bold ${sheetOpen ? 'text-brass-400' : 'text-parchment-500'}`}>
+          <Menu className="w-5 h-5" />More
+        </button>
+      </nav>
+      {sheetOpen && (
+        <div className="lg:hidden fixed inset-0 bottom-16 z-30 bg-black/70 flex items-end" onClick={() => setSheetOpen(false)}>
+          <div className="w-full max-h-[80%] overflow-y-auto rounded-t-3xl bg-wood-900 border-t border-wood-700 p-4 flex flex-col gap-4 animate-sheetUp" onClick={e => e.stopPropagation()}>
+            <div className="grid grid-cols-3 gap-2">
+              {links.filter(l => !tabs.includes(l)).map(({ href, label, icon: Icon }) => (
+                <Link key={href} href={href} onClick={() => setSheetOpen(false)} className="card card-hover h-20 flex flex-col items-center justify-center gap-2 text-xs font-bold">
+                  <Icon className="w-5 h-5 text-brass-400" />{label}
+                </Link>
+              ))}
+            </div>
+            {account}
+          </div>
+        </div>
+      )}
+
+      <CommandPalette />
+      <AuthModal isOpen={authModalOpen} onClose={() => setAuthModalOpen(false)} defaultMode={authModalMode} />
     </>
   );
 };

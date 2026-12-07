@@ -40,13 +40,13 @@ export const BlitzIcon: React.FC<{ className?: string }> = ({ className = 'w-6 h
 export const RapidIcon: React.FC<{ className?: string }> = ({ className = 'w-6 h-6' }) => (
   <svg viewBox="0 0 24 24" fill="none" className={className}>
     {/* Outer Stopwatch Ring */}
-    <circle cx="12" cy="13.5" r="7.8" stroke="#22c55e" strokeWidth="2.2" />
+    <circle cx="12" cy="13.5" r="7.8" stroke="#f4ede2" strokeWidth="2.2" />
     {/* Top Crown Winder Button */}
-    <path d="M12 2.5v3.2M9.5 2.5h5" stroke="#22c55e" strokeWidth="2" strokeLinecap="round" />
+    <path d="M12 2.5v3.2M9.5 2.5h5" stroke="#f4ede2" strokeWidth="2" strokeLinecap="round" />
     {/* Angled Lap / Pusher Button */}
-    <path d="M18 7.5l1.8-1.8" stroke="#22c55e" strokeWidth="2" strokeLinecap="round" />
+    <path d="M18 7.5l1.8-1.8" stroke="#f4ede2" strokeWidth="2" strokeLinecap="round" />
     {/* Clock Hands showing time */}
-    <path d="M12 13.5l2.6-2.6M12 13.5V8.5" stroke="#22c55e" strokeWidth="2" strokeLinecap="round" />
+    <path d="M12 13.5l2.6-2.6M12 13.5V8.5" stroke="#f4ede2" strokeWidth="2" strokeLinecap="round" />
   </svg>
 );
 

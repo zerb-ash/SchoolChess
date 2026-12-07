@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { writeFileAtomic } from '../storage.js';
 
 export interface SessionData {
   userId: string;
@@ -10,6 +11,9 @@ export interface SessionData {
 }
 
 const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+
+// Only hashes are stored, so a copy of the sessions file cannot be used to sign in.
+const digest = (token: string) => 'h:' + crypto.createHash('sha256').update(token).digest('hex');
 
 export class SessionStore {
   private sessions = new Map<string, SessionData>();
@@ -33,7 +37,7 @@ export class SessionStore {
         for (const [token, session] of Object.entries(parsed)) {
           const s = session as SessionData;
           if (s && s.expiresAt > now) {
-            this.sessions.set(token, s);
+            this.sessions.set(token.startsWith('h:') ? token : digest(token), s);
           }
         }
       }
@@ -45,12 +49,7 @@ export class SessionStore {
   private saveToDisk(): void {
     if (this.filePath === ':memory:') return;
     try {
-      const dir = path.dirname(this.filePath);
-      if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
-      }
-      const obj = Object.fromEntries(this.sessions.entries());
-      fs.writeFileSync(this.filePath, JSON.stringify(obj, null, 2), 'utf8');
+      writeFileAtomic(this.filePath, JSON.stringify(Object.fromEntries(this.sessions.entries())));
     } catch {
       // Ignore
     }
@@ -59,7 +58,7 @@ export class SessionStore {
   public createSession(userId: string, username: string): string {
     const rawToken = crypto.randomBytes(32).toString('hex');
     const now = Date.now();
-    this.sessions.set(rawToken, {
+    this.sessions.set(digest(rawToken), {
       userId,
       username,
       createdAt: now,
@@ -70,18 +69,25 @@ export class SessionStore {
   }
 
   public getSession(token: string): SessionData | null {
-    const session = this.sessions.get(token);
+    const session = this.sessions.get(digest(token));
     if (!session) return null;
     if (Date.now() > session.expiresAt) {
-      this.sessions.delete(token);
+      this.sessions.delete(digest(token));
       this.saveToDisk();
       return null;
     }
     return session;
   }
 
+  /** Signs a user out everywhere except the session doing the asking. */
+  public revokeOthers(userId: string, keepToken: string): void {
+    const keep = digest(keepToken);
+    for (const [key, s] of this.sessions) if (s.userId === userId && key !== keep) this.sessions.delete(key);
+    this.saveToDisk();
+  }
+
   public revokeSession(token: string): void {
-    this.sessions.delete(token);
+    this.sessions.delete(digest(token));
     this.saveToDisk();
   }
 }

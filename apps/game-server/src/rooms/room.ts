@@ -30,7 +30,8 @@ export class GameRoom {
   private clock: AuthoritativeClock;
   private moveNumber = 0;
   private idempotencyCache = new Set<string>();
-  private sockets = new Set<WebSocket>();
+  private sockets = new Map<WebSocket, string>(); // socket -> user id
+  private guestKeys = new Map<string, string>();
   private status: 'pending' | 'active' | 'completed' | 'aborted' = 'active';
   private drawOfferFrom: 'w' | 'b' | null = null;
   private onGameOverCallback?: (result: GameResult, termination: GameTermination, winnerId?: string) => void;
@@ -41,6 +42,7 @@ export class GameRoom {
   private clockStarted = false;
   private emptyRoomTimeout: NodeJS.Timeout | null = null;
   private playerDisconnectTimeout: NodeJS.Timeout | null = null;
+  private arrivalTimeout: NodeJS.Timeout | null = null;
 
   constructor(options: GameRoomOptions) {
     this.gameId = options.gameId;
@@ -121,15 +123,47 @@ export class GameRoom {
     });
   }
 
-  public addSocket(ws: WebSocket, userId: string, username?: string): void {
+  /** A new game that both players never reach is called off, so no clock runs out on an absent one. */
+  public expectPlayers(ms = 30_000): void {
+    this.arrivalTimeout = setTimeout(() => {
+      if (!this.bothEverConnected() && this.moveNumber === 0) this.finishGame('*', 'aborted');
+    }, ms);
+  }
+
+  /** One player is away from a game in progress: they have a minute before it is forfeited. */
+  private armAbandonment(): void {
+    if (this.playerDisconnectTimeout) clearTimeout(this.playerDisconnectTimeout);
+    this.playerDisconnectTimeout = null;
+    if (this.status !== 'active' || this.moveNumber === 0 || this.whiteConnected === this.blackConnected) return;
+    const present = this.whiteConnected ? 'w' : 'b';
+    this.playerDisconnectTimeout = setTimeout(() => {
+      if (this.status !== 'active' || this.whiteConnected === this.blackConnected) return;
+      if (this.engine.hasSufficientMaterial(present)) {
+        this.finishGame(present === 'w' ? '1-0' : '0-1', 'abandoned', present === 'w' ? this.white.id : this.black.id);
+      } else {
+        this.finishGame('1/2-1/2', 'abandoned');
+      }
+    }, 60_000);
+  }
+
+  public claimGuest(userId: string, key: string): boolean {
+    if (userId !== this.white.id && userId !== this.black.id) return true;
+    const held = this.guestKeys.get(userId);
+    if (held === undefined && key) this.guestKeys.set(userId, key);
+    return !!key && (held === undefined || held === key);
+  }
+
+  /** Returns false when the room already has too many onlookers. */
+  public addSocket(ws: WebSocket, userId: string): boolean {
+    if (userId !== this.white.id && userId !== this.black.id && this.sockets.size >= 50) return false;
     if (this.emptyRoomTimeout) {
       clearTimeout(this.emptyRoomTimeout);
       this.emptyRoomTimeout = null;
     }
 
-    this.sockets.add(ws);
-    const isWhiteMatch = userId === this.white.id || (username && this.white.username && username.toLowerCase() === this.white.username.toLowerCase());
-    const isBlackMatch = userId === this.black.id || (username && this.black.username && username.toLowerCase() === this.black.username.toLowerCase());
+    this.sockets.set(ws, userId);
+    const isWhiteMatch = userId === this.white.id;
+    const isBlackMatch = userId === this.black.id;
 
     if (isWhiteMatch) {
       this.whiteConnected = true;
@@ -140,10 +174,7 @@ export class GameRoom {
       this.blackEverConnected = true;
     }
 
-    if (this.whiteConnected && this.blackConnected && this.playerDisconnectTimeout) {
-      clearTimeout(this.playerDisconnectTimeout);
-      this.playerDisconnectTimeout = null;
-    }
+    this.armAbandonment();
 
     this.sendTo(ws, {
       type: 'game:state',
@@ -157,15 +188,15 @@ export class GameRoom {
         blackConnected: this.blackConnected,
       },
     });
+    return true;
   }
 
-  public removeSocket(ws: WebSocket, userId: string, username?: string): void {
-    this.sockets.delete(ws);
-    const isWhiteMatch = userId === this.white.id || (username && this.white.username && username.toLowerCase() === this.white.username.toLowerCase());
-    const isBlackMatch = userId === this.black.id || (username && this.black.username && username.toLowerCase() === this.black.username.toLowerCase());
-
-    if (isWhiteMatch) this.whiteConnected = false;
-    if (isBlackMatch) this.blackConnected = false;
+  public removeSocket(ws: WebSocket): void {
+    if (!this.sockets.delete(ws)) return;
+    // a player is gone only when none of their connections remain (they may have two tabs)
+    const present = new Set(this.sockets.values());
+    this.whiteConnected = this.whiteConnected && present.has(this.white.id);
+    this.blackConnected = this.blackConnected && present.has(this.black.id);
 
     this.broadcast({
       type: 'game:presence',
@@ -174,23 +205,6 @@ export class GameRoom {
         blackConnected: this.blackConnected,
       },
     });
-
-    // Case 1: Room was waiting for an opponent and the creator/challenger leaves
-    if (!this.isBothSeated() && this.status === 'active') {
-      const hasWhite = !!this.white.id && this.white.id !== 'Waiting...';
-      const hasBlack = !!this.black.id && this.black.id !== 'Waiting...' && this.black.id !== 'opponent_placeholder';
-      const creatorConnected = (hasWhite && this.whiteConnected) || (hasBlack && this.blackConnected);
-
-      if (!creatorConnected) {
-        if (this.emptyRoomTimeout) clearTimeout(this.emptyRoomTimeout);
-        this.emptyRoomTimeout = setTimeout(() => {
-          const stillConnected = (hasWhite && this.whiteConnected) || (hasBlack && this.blackConnected);
-          if (!stillConnected && !this.isBothSeated() && this.status === 'active') {
-            this.finishGame('*', 'aborted');
-          }
-        }, 5000);
-      }
-    }
 
     // Case 2: Game is active with 0 moves made and either player disconnects
     if (this.isBothSeated() && this.moveNumber === 0 && this.status === 'active') {
@@ -204,47 +218,12 @@ export class GameRoom {
       }
     }
 
-    // Case 3: Both players are disconnected from the game tab
-    if (!this.whiteConnected && !this.blackConnected && this.status === 'active') {
-      if (this.emptyRoomTimeout) clearTimeout(this.emptyRoomTimeout);
-      this.emptyRoomTimeout = setTimeout(() => {
-        if (!this.whiteConnected && !this.blackConnected && this.status === 'active') {
-          this.finishGame('1/2-1/2', 'abandoned');
-        }
-      }, 15000);
-    }
+    // If both leave a game in progress the clock decides; calling it a draw would let a losing player escape.
 
-    // Case 4: Moves have been played (>0) and ONE player disconnects: 60s reconnection window
-    if (this.isBothSeated() && this.moveNumber > 0 && this.status === 'active') {
-      if (!this.whiteConnected && this.blackConnected) {
-        if (this.playerDisconnectTimeout) clearTimeout(this.playerDisconnectTimeout);
-        this.playerDisconnectTimeout = setTimeout(() => {
-          if (!this.whiteConnected && this.blackConnected && this.status === 'active') {
-            const blackHasMaterial = this.engine.hasSufficientMaterial('b');
-            if (blackHasMaterial) {
-              this.finishGame('0-1', 'abandoned', this.black.id);
-            } else {
-              this.finishGame('1/2-1/2', 'abandoned', undefined);
-            }
-          }
-        }, 60000);
-      } else if (!this.blackConnected && this.whiteConnected) {
-        if (this.playerDisconnectTimeout) clearTimeout(this.playerDisconnectTimeout);
-        this.playerDisconnectTimeout = setTimeout(() => {
-          if (!this.blackConnected && this.whiteConnected && this.status === 'active') {
-            const whiteHasMaterial = this.engine.hasSufficientMaterial('w');
-            if (whiteHasMaterial) {
-              this.finishGame('1-0', 'abandoned', this.white.id);
-            } else {
-              this.finishGame('1/2-1/2', 'abandoned', undefined);
-            }
-          }
-        }, 60000);
-      }
-    }
+    this.armAbandonment();
   }
 
-  public applyMove(userId: string, submission: MoveSubmission, clientWs: WebSocket, username?: string): void {
+  public applyMove(userId: string, submission: MoveSubmission, clientWs: WebSocket): void {
     if (this.status !== 'active') {
       this.sendTo(clientWs, {
         type: 'game:move_rejected',
@@ -256,8 +235,7 @@ export class GameRoom {
     const expectedColor: PieceColor = this.engine.getTurn();
     const activePlayer = expectedColor === 'w' ? this.white : this.black;
     const isPlayerMatch =
-      userId === activePlayer.id ||
-      (username && activePlayer.username && username.toLowerCase() === activePlayer.username.toLowerCase());
+      userId === activePlayer.id;
 
     if (!isPlayerMatch) {
       this.sendTo(clientWs, {
@@ -278,7 +256,6 @@ export class GameRoom {
     if (this.idempotencyCache.has(submission.idempotencyKey)) {
       return;
     }
-    this.idempotencyCache.add(submission.idempotencyKey);
 
     const moveResult: ValidatedMoveResult = this.engine.applyMove(
       submission.from,
@@ -294,6 +271,7 @@ export class GameRoom {
       return;
     }
 
+    this.idempotencyCache.add(submission.idempotencyKey);
     this.moveNumber += 1;
     this.drawOfferFrom = null;
 
@@ -336,8 +314,8 @@ export class GameRoom {
 
   public handleResign(userId: string): void {
     if (this.status !== 'active') return;
-    const isWhite = userId === this.white.id || (!!this.white.username && userId === this.white.username);
-    const isBlack = userId === this.black.id || (!!this.black.username && userId === this.black.username);
+    const isWhite = userId === this.white.id;
+    const isBlack = userId === this.black.id;
     if (!isWhite && !isBlack) return;
 
     const winnerId = isWhite ? this.black.id : this.white.id;
@@ -384,8 +362,14 @@ export class GameRoom {
 
   public finishGame(result: GameResult, termination: GameTermination, winnerId?: string): void {
     if (this.status === 'completed' || this.status === 'aborted') return;
+    if (this.moveNumber === 0 && termination === 'timeout') {
+      result = '*';
+      termination = 'aborted';
+      winnerId = undefined;
+    }
     this.status = termination === 'aborted' || (termination === 'abandoned' && this.moveNumber === 0) ? 'aborted' : 'completed';
     this.clock.stop();
+    if (this.arrivalTimeout) clearTimeout(this.arrivalTimeout);
 
     if (this.emptyRoomTimeout) {
       clearTimeout(this.emptyRoomTimeout);
@@ -472,7 +456,7 @@ export class GameRoom {
 
   private broadcast(msg: unknown): void {
     const data = JSON.stringify(msg);
-    for (const ws of this.sockets) {
+    for (const ws of this.sockets.keys()) {
       if (ws.readyState === WebSocket.OPEN) {
         ws.send(data);
       }
@@ -502,6 +486,7 @@ export class GameRoom {
   }
 
   public destroy(): void {
+    if (this.arrivalTimeout) clearTimeout(this.arrivalTimeout);
     if (this.emptyRoomTimeout) {
       clearTimeout(this.emptyRoomTimeout);
       this.emptyRoomTimeout = null;

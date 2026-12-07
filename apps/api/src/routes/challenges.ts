@@ -2,6 +2,7 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import crypto from 'node:crypto';
 import { z } from 'zod';
 import { IUserRepository } from '../auth/user-repository.js';
+import { createRoom, currentSession, isGuestId, requireSession, validTimeControl } from '../security.js';
 
 function getTimeCategory(timeControl?: string): 'bullet' | 'blitz' | 'rapid' | 'classical' {
   if (!timeControl) return 'blitz';
@@ -31,6 +32,9 @@ export interface ChallengeData {
 
 const activeChallenges = new Map<string, ChallengeData>();
 const shortCodeMap = new Map<string, string>();
+// guest seat secrets, kept apart from the challenge object because that is public
+const guestKeys = new Map<string, string>();
+const cleanKey = (k: unknown) => (typeof k === 'string' && /^[a-f0-9]{16,64}$/.test(k) ? k : undefined);
 const challengeRateLimitMap = new Map<string, number[]>();
 
 function checkChallengeRateLimit(identifier: string, isGuest: boolean): boolean {
@@ -61,7 +65,7 @@ const CreateChallengeSchema = z.object({
   creatorUsername: z.string().min(1).max(30).optional(),
   timeControl: z
     .string()
-    .regex(/^\d{1,3}\+\d{1,3}$/, 'Invalid time control format')
+    .refine(validTimeControl, 'Invalid time control')
     .default('5+0'),
   side: z.enum(['white', 'black', 'random']).default('random'),
   rated: z.boolean().default(false),
@@ -79,7 +83,18 @@ export async function challengesRoutes(app: FastifyInstance, repo?: IUserReposit
       return reply.code(400).send({ message: 'Invalid challenge parameters', errors: parseRes.error.format() });
     }
 
-    const { creatorId, creatorUsername, timeControl, side, rated } = parseRes.data;
+    const { creatorId, timeControl, side, rated } = parseRes.data;
+    let { creatorUsername } = parseRes.data;
+
+    // a registered id must belong to the caller; guests may only use guest names
+    if (!isGuestId(creatorId)) {
+      const session = requireSession(req, reply);
+      if (!session) return;
+      if (session.userId !== creatorId) return reply.code(403).send({ error: 'FORBIDDEN' });
+      creatorUsername = session.username;
+    } else if (!creatorUsername?.startsWith('Guest')) {
+      creatorUsername = creatorUsername ? `Guest ${creatorUsername}`.slice(0, 30) : 'Guest';
+    }
 
     const isGuest = !creatorId || creatorId.startsWith('guest_') || creatorId.startsWith('anon_');
     const isLocalhost = req.ip === '127.0.0.1' || req.ip === '::1' || req.ip === 'localhost';
@@ -92,6 +107,9 @@ export async function challengesRoutes(app: FastifyInstance, repo?: IUserReposit
           : 'Challenge rate limit reached (5 challenges per minute). Please wait.',
       });
     }
+
+    getAllActiveChallenges(); // drops expired ones so the list cannot grow for ever
+    if (activeChallenges.size >= 500) return reply.code(429).send({ message: 'Too many open challenges. Try again shortly.' });
 
     const token = crypto.randomBytes(16).toString('hex');
     let shortCode = generateShortCode();
@@ -115,6 +133,8 @@ export async function challengesRoutes(app: FastifyInstance, repo?: IUserReposit
     };
 
     activeChallenges.set(token, challenge);
+    const creatorKey = cleanKey((req.body as { guestKey?: unknown }).guestKey);
+    if (creatorKey) guestKeys.set(token, creatorKey);
     shortCodeMap.set(shortCode, token);
 
     return reply.code(201).send({ challenge });
@@ -132,6 +152,9 @@ export async function challengesRoutes(app: FastifyInstance, repo?: IUserReposit
   app.delete('/api/v1/challenges/:token', async (req: FastifyRequest<{ Params: { token: string } }>, reply: FastifyReply) => {
     const { token } = req.params;
     const challenge = activeChallenges.get(token);
+    if (challenge && !isGuestId(challenge.creatorId) && currentSession(req)?.userId !== challenge.creatorId) {
+      return reply.code(403).send({ error: 'FORBIDDEN', message: 'Only the creator can cancel this challenge.' });
+    }
     if (challenge) {
       challenge.status = 'cancelled';
       shortCodeMap.delete(challenge.shortCode);
@@ -143,8 +166,8 @@ export async function challengesRoutes(app: FastifyInstance, repo?: IUserReposit
   app.post('/api/v1/challenges/:token/accept', async (req: FastifyRequest<{ Params: { token: string } }>, reply: FastifyReply) => {
     const { token } = req.params;
     const challenge = activeChallenges.get(token);
-    if (!challenge) {
-      return reply.code(404).send({ message: 'Challenge not found' });
+    if (!challenge || (challenge.status === 'open' && Date.now() - challenge.createdAt > 30 * 60 * 1000)) {
+      return reply.code(404).send({ message: 'Challenge not found or expired' });
     }
 
     if (challenge.status !== 'open') {
@@ -152,8 +175,24 @@ export async function challengesRoutes(app: FastifyInstance, repo?: IUserReposit
     }
 
     const parseRes = AcceptChallengeSchema.safeParse(req.body);
-    const acceptorId = parseRes.success && parseRes.data.userId ? parseRes.data.userId : 'guest_' + crypto.randomBytes(4).toString('hex');
-    const acceptorUsername = parseRes.success && parseRes.data.username ? parseRes.data.username : 'Guest';
+    const claimedId = parseRes.success ? parseRes.data.userId : undefined;
+    const claimedName = parseRes.success ? parseRes.data.username : undefined;
+    let acceptorId = claimedId || 'guest_' + crypto.randomBytes(4).toString('hex');
+    let acceptorUsername = claimedName || 'Guest';
+    if (!isGuestId(claimedId)) {
+      const session = requireSession(req, reply);
+      if (!session) return;
+      if (session.userId !== claimedId) return reply.code(403).send({ error: 'FORBIDDEN' });
+      acceptorUsername = session.username;
+    } else if (!acceptorUsername.startsWith('Guest')) {
+      acceptorUsername = `Guest ${acceptorUsername}`.slice(0, 30);
+    }
+
+    if (acceptorId === challenge.creatorId) {
+      return reply.code(400).send({ message: 'You cannot accept your own challenge.' });
+    }
+    // claimed before any await, so a second accept cannot slip in
+    challenge.status = 'accepted';
 
     const isGuestMatch =
       challenge.creatorId.startsWith('guest_') ||
@@ -175,9 +214,6 @@ export async function challengesRoutes(app: FastifyInstance, repo?: IUserReposit
     } else {
       whiteAssignedToCreator = Math.random() < 0.5;
     }
-
-    challenge.status = 'accepted';
-    challenge.gameId = gameId;
 
     const cat = getTimeCategory(challenge.timeControl);
     let whiteRating = 200;
@@ -208,18 +244,11 @@ export async function challengesRoutes(app: FastifyInstance, repo?: IUserReposit
     challenge.whitePlayer = { id: whiteId, username: whiteUsername, rating: whiteRating };
     challenge.blackPlayer = { id: blackId, username: blackUsername, rating: blackRating };
 
-    const gsUrl = process.env.GAME_SERVER_INTERNAL_URL || 'http://127.0.0.1:4001';
-    fetch(`${gsUrl}/internal/rooms/create`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        gameId,
-        white: challenge.whitePlayer,
-        black: challenge.blackPlayer,
-        timeControl: challenge.timeControl,
-        rated: challenge.rated,
-      }),
-    }).catch(() => {});
+    const keys = { [challenge.creatorId]: guestKeys.get(token), [acceptorId]: cleanKey((req.body as { guestKey?: unknown }).guestKey) };
+    guestKeys.delete(token);
+    await createRoom({ gameId, white: { ...challenge.whitePlayer, key: keys[whiteId] }, black: { ...challenge.blackPlayer, key: keys[blackId] }, timeControl: challenge.timeControl, rated: challenge.rated });
+    // published last: the creator is polling for this and joins as soon as it appears
+    challenge.gameId = gameId;
 
     return reply.send({
       gameId,
@@ -252,9 +281,10 @@ export async function challengesRoutes(app: FastifyInstance, repo?: IUserReposit
 export function getAllActiveChallenges(): ChallengeData[] {
   const now = Date.now();
   for (const [token, c] of activeChallenges.entries()) {
-    if (c.status !== 'open' || now - c.createdAt > 30 * 60 * 1000) {
+    if (now - c.createdAt > 30 * 60 * 1000) {
       activeChallenges.delete(token);
       shortCodeMap.delete(c.shortCode);
+      guestKeys.delete(token);
     }
   }
   return Array.from(activeChallenges.values()).filter((c) => c.status === 'open');
@@ -263,14 +293,7 @@ export function getAllActiveChallenges(): ChallengeData[] {
 export function cancelChallenge(idOrToken: string): boolean {
   let found = false;
   for (const [token, c] of activeChallenges.entries()) {
-    if (
-      c.token === idOrToken ||
-      c.id === idOrToken ||
-      c.gameId === idOrToken ||
-      c.shortCode === idOrToken ||
-      token.startsWith(idOrToken) ||
-      idOrToken.startsWith(token)
-    ) {
+    if (c.token === idOrToken || c.id === idOrToken || c.gameId === idOrToken || c.shortCode === idOrToken) {
       activeChallenges.delete(token);
       shortCodeMap.delete(c.shortCode);
       found = true;

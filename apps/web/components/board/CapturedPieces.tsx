@@ -15,29 +15,21 @@ export const CapturedPieces: React.FC<CapturedPiecesProps> = ({ captured, advant
     return PIECE_ORDER.indexOf(a[1]) - PIECE_ORDER.indexOf(b[1]);
   });
 
+  const groups = PIECE_ORDER.map(type => sorted.filter(p => p[1] === type)).filter(g => g.length);
+
+  // A light tray so black and white pieces both read clearly; like pieces stack, different kinds do not.
   return (
-    <div className="flex items-center gap-1.5 h-6 text-xs text-zinc-400">
-      <div className="flex items-center -space-x-1 overflow-x-auto">
-        {sorted.map((p, idx) => {
-          const isBlack = p.startsWith('b');
-          return (
-            <div
-              key={idx}
-              className={`w-5 h-5 flex-shrink-0 ${
-                isBlack
-                  ? 'filter drop-shadow-[0_0_1px_rgba(255,255,255,0.75)] drop-shadow-[0_0_0.5px_rgba(255,255,255,0.9)]'
-                  : ''
-              }`}
-            >
-              <PieceSvg piece={p} className="w-full h-full" />
+    <div className="flex items-center gap-1.5 h-6 text-xs">
+      {groups.length > 0 && (
+        <div className="flex items-center gap-1 h-6 px-1.5 rounded-md bg-parchment-300">
+          {groups.map(g => (
+            <div key={g[0]} className="flex items-center -space-x-2.5">
+              {g.map((p, i) => <PieceSvg key={i} piece={p} className="!w-5 !h-5 shrink-0" />)}
             </div>
-          );
-        })}
-      </div>
-      {advantage > 0 && (
-        <span className="font-bold text-zinc-300 text-[11px] ml-1">+{advantage}</span>
+          ))}
+        </div>
       )}
+      {advantage > 0 && <span className="font-bold text-parchment-300 text-xs tabular-nums">+{advantage}</span>}
     </div>
   );
 };
-

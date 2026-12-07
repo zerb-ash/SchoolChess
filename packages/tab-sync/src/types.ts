@@ -24,6 +24,8 @@ export type TabRole = 'leader' | 'candidate';
 export interface TabSyncOptions {
   channelName?: string;
   wsUrl: string;
+  /** websocket subprotocols; how credentials are sent without putting them in the URL */
+  protocols?: string[];
   token?: string;
   userId?: string;
   onStateUpdate?: (state: GameStateEvent) => void;

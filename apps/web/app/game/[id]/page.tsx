@@ -4,6 +4,7 @@ import React, { useEffect, useState, useMemo, useRef, Suspense } from 'react';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import { Chess } from 'chess.js';
 import { Chessboard } from '../../../components/board/Chessboard';
+import { Avatar } from '../../../components/ui/Avatar';
 import { CapturedPieces } from '../../../components/board/CapturedPieces';
 import { computeCapturedPieces } from '../../../lib/chessCaptured';
 import { getClientPlayerId, getClientPlayerUsername } from '../../../lib/guestPlayer';
@@ -12,6 +13,7 @@ import { useAuth } from '../../../lib/useAuth';
 import { soundSystem } from '../../../lib/audio';
 import { getWsBaseUrl, getApiBaseUrl } from '../../../lib/config';
 import { TabSocketManager } from '@schoolchess/tab-sync';
+import { socketProtocols } from '../../../lib/authHeaders';
 import { Clock, ShieldCheck, Flag, Handshake, Trophy, ArrowUpDown, User, Eye, AlertTriangle, CheckCircle2, XCircle, ArrowRight, Check, X } from 'lucide-react';
 import { OwnerBadge, isOwner } from '../../../components/ui/OwnerBadge';
 import { hasSufficientMaterialToMate } from '@schoolchess/chess-core';
@@ -110,6 +112,7 @@ function LiveGameContent() {
   }>({});
   const [gameTimeControl, setGameTimeControl] = useState<string>(searchParams?.get('timeControl') || '5+0');
   const [opponentRatings, setOpponentRatings] = useState<Record<string, number>>({});
+  const [opponentAvatars, setOpponentAvatars] = useState<Record<string, string>>({});
 
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
   const [premove, setPremove] = useState<{ from: string; to: string; promotion?: 'q' | 'r' | 'b' | 'n' } | null>(null);
@@ -168,6 +171,7 @@ function LiveGameContent() {
 
     const manager = new TabSocketManager({
       wsUrl,
+      protocols: socketProtocols(),
       userId: effectiveUserId,
       onConnectionChange: (connected) => {
         setIsConnected(connected);
@@ -388,7 +392,8 @@ function LiveGameContent() {
     const totalSeconds = Math.max(0, Math.floor(ms / 1000));
     const minutes = Math.floor(totalSeconds / 60);
     const seconds = totalSeconds % 60;
-    return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+    const tenths = settings.clockTenths && ms > 0 && ms < 20_000 ? `.${Math.floor((ms % 1000) / 100)}` : '';
+    return `${minutes}:${seconds.toString().padStart(2, '0')}${tenths}`;
   };
 
   function getGeometricPremoveMoves(pieceType: string, pieceColor: 'w' | 'b', fromSq: string): string[] {
@@ -659,6 +664,8 @@ function LiveGameContent() {
         fetch(`${API_BASE}/api/v1/users/${opp.username}`)
           .then((r) => (r.ok ? r.json() : null))
           .then((d) => {
+            const avatar = d?.user?.avatarUrl;
+            if (avatar) setOpponentAvatars((prev) => ({ ...prev, [opp.username]: avatar }));
             if (d?.ratings?.[activeCategory]) {
               setOpponentRatings((prev) => ({ ...prev, [opp.username]: d.ratings[activeCategory] }));
             } else if (d?.byCategory?.[activeCategory]?.fide) {
@@ -673,7 +680,7 @@ function LiveGameContent() {
   const formatPlayerDisplay = (player?: { id: string; username: string; rating?: number }, isMe = false) => {
     if (isMe) {
       const myRating = (player?.rating && player.rating > 0 ? player.rating : undefined) ?? myFideModeRating;
-      return `You (${myRating})`;
+      return `${user?.username ?? 'You'} (${myRating})`;
     }
 
     if (
@@ -789,44 +796,41 @@ function LiveGameContent() {
 
   const isMyTurn = myColor !== null && myColor === turn;
 
+  const playerRow = (color: 'white' | 'black', label: string, clockMs: number, owner: boolean) => {
+    const active = turn === color[0] && !isGameOver;
+    const low = clockMs < 20000 && !isGameOver;
+    return (
+      <div className={`w-full flex items-center gap-2.5 px-0.5 py-1`}>
+        {user && myColor === color[0]
+          ? <Avatar name={user.username} url={user.avatarUrl} />
+          : <Avatar name={label} url={opponentAvatars[label.split(' (')[0]]} />}
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-bold truncate flex items-center gap-1">{label}{owner && <OwnerBadge size="xs" />}</div>
+          <div className="h-6">
+            <CapturedPieces captured={color === 'white' ? whiteCaptured : blackCaptured} advantage={color === 'white' ? whiteAdvantage : blackAdvantage} />
+          </div>
+        </div>
+        <div role="timer" className={`w-[92px] px-2.5 py-1 rounded border border-wood-700 text-right text-xl font-mono font-semibold tabular-nums transition-colors ${
+          active ? (low ? 'bg-salon-crimson text-white' : 'bg-parchment-100 text-wood-950') : low ? 'bg-wood-900 text-red-400' : 'bg-wood-900 text-parchment-400'
+        }`}>
+          {formatClock(clockMs)}
+        </div>
+      </div>
+    );
+  };
+
   return (
-    <div className="w-full max-w-6xl mx-auto flex flex-col lg:flex-row items-center lg:items-start justify-center gap-4 sm:gap-6 lg:gap-8 py-3 sm:py-6 px-2 sm:px-4">
-      <div className="flex flex-col items-center w-full max-w-[min(100vw-16px,calc(100vh-220px))] sm:max-w-[540px] md:max-w-[620px]">
+    <div className="w-full max-w-5xl mx-auto my-auto flex flex-col lg:flex-row lg:items-start justify-center gap-3 sm:gap-5 px-2 sm:px-4 py-2 sm:py-5">
+      <div className="flex flex-col gap-1 w-full max-w-[min(100%,calc(100dvh-260px),620px)] min-w-[280px] mx-auto lg:mx-0">
         {opponentReconnectSec !== null && !isGameOver && (
-          <div className="w-full mb-3 p-3 rounded-xl bg-amber-950/80 border border-amber-600/50 text-amber-200 text-xs flex items-center justify-between shadow-lg animate-pulse">
+          <div className="w-full p-3 rounded-xl bg-amber-950/80 border border-amber-600/50 text-amber-200 text-xs flex items-center justify-between animate-pulse">
             <span className="font-semibold">Opponent disconnected. Awaiting reconnection...</span>
             <span className="font-mono font-bold text-amber-300">{opponentReconnectSec}s</span>
           </div>
         )}
 
-        {/* Top Player (Opponent) */}
-        <div className="w-full flex items-center justify-between mb-1.5 sm:mb-2 px-1">
-          <div className="flex items-center gap-2">
-            <div
-              className={`w-3 h-3 rounded-full ${
-                topColor === 'black' ? 'bg-wood-950 border border-brass-500/40' : 'bg-parchment-100 shadow'
-              }`}
-            />
-            <span className="text-xs font-serif font-bold text-parchment-300 flex items-center gap-1">
-              <span>{topPlayerLabel}</span>
-              {isOwner(topPlayer?.username) && <OwnerBadge size="xs" />}
-            </span>
-            <CapturedPieces
-              captured={topColor === 'white' ? whiteCaptured : blackCaptured}
-              advantage={topColor === 'white' ? whiteAdvantage : blackAdvantage}
-            />
-            {turn === (topColor === 'white' ? 'w' : 'b') && !isGameOver && (
-              <span className="w-2 h-2 rounded-full bg-brass-400 animate-ping" />
-            )}
-          </div>
+        {playerRow(topColor, topPlayerLabel, topClockMs, isOwner(topPlayer?.username))}
 
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-wood-900 border border-wood-800 text-xs font-mono font-bold text-parchment-200 shadow-inner">
-            <Clock className="w-3.5 h-3.5 text-brass-400" />
-            <span>{formatClock(topClockMs)}</span>
-          </div>
-        </div>
-
-        {/* Board Container */}
         <div className="relative w-full aspect-square">
           <Chessboard
             fen={displayFen}
@@ -1048,41 +1052,7 @@ function LiveGameContent() {
           )}
         </div>
 
-        {/* Bottom Player (You) */}
-        <div className="w-full flex items-center justify-between mt-1.5 sm:mt-2 px-1">
-          <div className="flex items-center gap-2">
-            <div
-              className={`w-3 h-3 rounded-full ${
-                bottomColor === 'white' ? 'bg-parchment-100 shadow' : 'bg-wood-950 border border-brass-500/40'
-              }`}
-            />
-            <span className="text-xs font-serif font-bold text-parchment-100 flex items-center gap-1">
-              <span>{bottomPlayerLabel}</span>
-              {(isOwner(bottomPlayer?.username) || (isBottomMe && isOwner(user?.username))) && <OwnerBadge size="xs" />}
-            </span>
-            <CapturedPieces
-              captured={bottomColor === 'white' ? whiteCaptured : blackCaptured}
-              advantage={bottomColor === 'white' ? whiteAdvantage : blackAdvantage}
-            />
-            {isMyTurn && !isGameOver && (
-              <span className="w-2 h-2 rounded-full bg-brass-400 animate-ping" />
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-wood-900 border border-wood-800 text-xs font-mono font-bold text-parchment-100 shadow-inner">
-              <Clock className="w-3.5 h-3.5 text-brass-400" />
-              <span>{formatClock(bottomClockMs)}</span>
-            </div>
-            <button
-              onClick={() => setOrientation((prev) => (prev === 'white' ? 'black' : 'white'))}
-              className="p-1.5 bg-wood-900 hover:bg-wood-850 text-parchment-300 rounded-lg border border-wood-800 text-xs flex items-center gap-1 transition-colors cursor-pointer"
-              title="Flip Board"
-            >
-              <ArrowUpDown className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
+        {playerRow(bottomColor, bottomPlayerLabel, bottomClockMs, isOwner(bottomPlayer?.username) || (isBottomMe && isOwner(user?.username)))}
 
         {/* Draw Offer Banner from Opponent */}
         {drawOfferedByOpponent && !isGameOver && (
@@ -1114,101 +1084,46 @@ function LiveGameContent() {
             {drawOfferNotice}
           </div>
         )}
-
-
       </div>
 
-      {/* Right Column: Move History & In-game controls */}
-      <div className="w-full max-w-[min(100vw-16px,calc(100vh-220px))] sm:max-w-[540px] md:max-w-[620px] lg:max-w-none lg:w-80 flex flex-col gap-4">
-        <div className="bg-wood-900 border border-wood-800 rounded-xl p-3 shadow-md flex items-center justify-between text-xs">
-          <div className="flex items-center gap-2">
-            <div
-              className={`w-2 h-2 rounded-full ${
-                isConnected ? 'bg-brass-400 animate-pulse' : 'bg-salon-crimson'
-              }`}
-            />
-            <span className="text-parchment-300 font-medium">
-              {isConnected ? 'Connected' : 'Connecting...'}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-wood-950 border border-wood-800 text-[10px] text-parchment-400 font-mono">
-            {isSpectator ? (
-              <>
-                <Eye className="w-3 h-3 text-brass-400" />
-                <span>Spectating</span>
-              </>
-            ) : (
-              <>
-                <ShieldCheck className="w-3 h-3 text-brass-400" />
-                <span>{isMyTurn ? 'Your Turn' : "Opponent's Turn"}</span>
-              </>
-            )}
-          </div>
+      <div className="card w-full lg:w-72 lg:mt-10 flex flex-col overflow-hidden">
+        <div className="px-3 min-h-[40px] border-b border-wood-800 flex items-center justify-between text-xs font-bold">
+          <span className="flex items-center gap-2">
+            <span className={`w-2 h-2 rounded-full ${isConnected ? 'bg-mint-400' : 'bg-red-500 animate-pulse'}`} />
+            {isConnected ? 'Connected' : 'Reconnecting...'}
+          </span>
+          <span className={`flex items-center gap-1.5 ${isMyTurn && !isGameOver ? 'text-brass-400' : 'text-parchment-500'}`}>
+            {isSpectator ? <><Eye className="w-3.5 h-3.5" />Spectating</> : isGameOver ? 'Finished' : isMyTurn ? 'Your move' : "Opponent's move"}
+          </span>
         </div>
 
-        {/* Move History */}
-        <div className="bg-wood-900 border border-wood-800 rounded-xl p-4 shadow-xl flex flex-col h-[300px]">
-          <h3 className="text-xs font-serif font-bold uppercase tracking-wider text-parchment-400 mb-2">
-            Move History ({Math.ceil(moveHistory.length / 2)})
-          </h3>
-
-          <div className="flex-1 overflow-y-auto pr-1 space-y-1 font-mono text-xs">
-            {moveHistory.length === 0 ? (
-              <p className="text-parchment-500 italic text-center py-10">Moves will appear here...</p>
-            ) : (
-              <div className="grid grid-cols-2 gap-x-2 gap-y-1">
-                {Array.from({ length: Math.ceil(moveHistory.length / 2) }).map((_, i) => (
-                  <React.Fragment key={i}>
-                    <div className="flex items-center gap-2 p-1.5 rounded bg-wood-950 text-parchment-300">
-                      <span className="text-parchment-500 w-4 text-right">{i + 1}.</span>
-                      <span className="text-parchment-100 font-semibold">{moveHistory[i * 2]}</span>
-                    </div>
-                    <div className="flex items-center gap-2 p-1.5 rounded bg-wood-950 text-parchment-300">
-                      {moveHistory[i * 2 + 1] ? (
-                        <span className="text-parchment-100 font-semibold">{moveHistory[i * 2 + 1]}</span>
-                      ) : (
-                        <span className="text-parchment-500">...</span>
-                      )}
-                    </div>
-                  </React.Fragment>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* In-Game Actions */}
-        {isSpectator ? (
-          <div className="p-3 bg-wood-900 border border-wood-800 rounded-xl text-center text-xs text-parchment-400 font-serif flex items-center justify-center gap-2 shadow-inner">
-            <Eye className="w-4 h-4 text-brass-400" />
-            <span>Spectator Mode • Real-time server sync</span>
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              onClick={handleDrawOffer}
-              disabled={isGameOver || !isConnected}
-              className="py-2.5 px-2 bg-wood-900 hover:bg-wood-850 text-parchment-300 rounded-xl border border-wood-800 text-xs font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-40 cursor-pointer"
-            >
-              <Handshake className="w-4 h-4 text-brass-500" />
-              <span>Offer Draw</span>
+        {!isSpectator && (
+          <div className="order-last grid grid-cols-3 gap-px bg-wood-800 border-t border-wood-800">
+            <button onClick={handleDrawOffer} disabled={isGameOver || !isConnected} className="btn !rounded-none !border-0 !px-2 bg-wood-900 hover:bg-wood-850">
+              <Handshake className="w-4 h-4" />Draw
             </button>
-
-            <button
-              onClick={handleResign}
-              disabled={isGameOver || !isConnected}
-              className={`py-2.5 px-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-40 cursor-pointer ${
-                confirmResign
-                  ? 'bg-salon-crimson/30 border-salon-crimson text-red-200 animate-pulse'
-                  : 'bg-wood-900 hover:bg-wood-850 text-parchment-300 border-wood-800'
-              }`}
-            >
-              <Flag className="w-4 h-4 text-salon-crimson" />
-              <span>{confirmResign ? 'Confirm?' : 'Resign'}</span>
+            <button onClick={handleResign} disabled={isGameOver || !isConnected} className={confirmResign ? 'btn !rounded-none !border-0 !px-2 bg-salon-crimson text-white' : 'btn !rounded-none !border-0 !px-2 bg-wood-900 hover:bg-wood-850'}>
+              <Flag className="w-4 h-4" />{confirmResign ? 'Sure?' : 'Resign'}
+            </button>
+            <button onClick={() => setOrientation(prev => (prev === 'white' ? 'black' : 'white'))} className="btn !rounded-none !border-0 !px-2 bg-wood-900 hover:bg-wood-850">
+              <ArrowUpDown className="w-4 h-4" />Flip
             </button>
           </div>
         )}
+
+        <div className="p-3 flex lg:flex-col gap-1.5 overflow-auto lg:h-80 font-mono text-sm">
+          {moveHistory.length === 0 ? (
+            <span className="text-parchment-500 text-xs">Moves will appear here.</span>
+          ) : (
+            Array.from({ length: Math.ceil(moveHistory.length / 2) }).map((_, i) => (
+              <div key={i} className="flex gap-3 shrink-0 px-1 lg:py-1 lg:odd:bg-wood-950/50 rounded">
+                <span className="text-parchment-600 w-6">{i + 1}.</span>
+                <span className="lg:w-20 font-semibold">{moveHistory[i * 2]}</span>
+                <span className="lg:w-20 font-semibold">{moveHistory[i * 2 + 1]}</span>
+              </div>
+            ))
+          )}
+        </div>
       </div>
     </div>
   );

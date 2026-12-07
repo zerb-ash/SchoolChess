@@ -1,5 +1,7 @@
 'use client';
 
+import { PageHeader } from '../../components/ui/PageHeader';
+import { authHeaders, socketProtocols } from '../../lib/authHeaders';
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -146,7 +148,7 @@ export default function PlayPage() {
     try {
       const res = await fetch(`${API_BASE}/api/v1/matchmaking/join`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({
           userId,
           username,
@@ -187,7 +189,7 @@ export default function PlayPage() {
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
       pollIntervalRef.current = setInterval(async () => {
         try {
-          const statusRes = await fetch(`${API_BASE}/api/v1/matchmaking/status?userId=${userId}`);
+          const statusRes = await fetch(`${API_BASE}/api/v1/matchmaking/status?userId=${userId}`, { headers: authHeaders() });
           if (!statusRes.ok) return;
           const statusData = await statusRes.json();
           if (statusData.status === 'matched' && statusData.gameId) {
@@ -258,7 +260,7 @@ export default function PlayPage() {
       try {
         await fetch(`${API_BASE}/api/v1/matchmaking/cancel`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...authHeaders() },
           body: JSON.stringify({ userId }),
         });
       } catch {
@@ -282,7 +284,7 @@ export default function PlayPage() {
     try {
       const res = await fetch(`${API_BASE}/api/v1/challenges/join-code`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ code: joinCode.trim() }),
       });
 
@@ -307,9 +309,10 @@ export default function PlayPage() {
 
       const res = await fetch(`${API_BASE}/api/v1/challenges`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({
           creatorId: myId,
+          guestKey: socketProtocols()[1].slice(2),
           creatorUsername: myUsername,
           timeControl: challengeTimeControl,
           side: challengeSide,
@@ -330,119 +333,67 @@ export default function PlayPage() {
     }
   };
 
+  const [lastTc, setLastTc] = useState<string | null>(null);
+  useEffect(() => {
+    // ?timeControl= preselects a card; '+' arrives as a space when not encoded
+    const q = new URLSearchParams(window.location.search).get('timeControl')?.replace(' ', '+');
+    setLastTc(q && timeControls.some(t => t.speed === q) ? q : localStorage.getItem('xchess_last_tc'));
+  }, []);
+  const quickTc = lastTc || '5+0';
+  const play = (speed: string) => {
+    localStorage.setItem('xchess_last_tc', speed);
+    setLastTc(speed);
+    handleJoinQueue(speed);
+  };
+  const totalWaiting = Object.values(queueCounts).reduce((x, y) => x + y, 0);
+
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8 flex flex-col gap-8">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-wood-800 pb-6">
-        <div className="flex flex-col gap-1.5">
-          <h1 className="text-3xl font-serif font-bold text-parchment-100">Play</h1>
-          <p className="text-xs text-parchment-400 max-w-xl leading-relaxed">
-            Quick pairings with rating matching, bot practice, or custom private rooms.
-          </p>
-        </div>
+    <div className="page">
+      <PageHeader title="Play" sub={totalWaiting > 0 ? `${totalWaiting} waiting for a game now` : 'Pick a clock. We find the opponent.'}>
+        <button onClick={() => setChallengeModalOpen(true)} className="btn-secondary"><SlidersHorizontal className="w-4 h-4" />Play a friend</button>
+      </PageHeader>
 
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setChallengeModalOpen(true)}
-            className="px-4 py-2 rounded-xl bg-wood-900 hover:bg-wood-850 border border-brass-500/30 text-parchment-200 text-xs font-semibold flex items-center gap-2 transition-all shadow cursor-pointer"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5 text-brass-400" />
-            <span>Custom Game</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Matchmaking Queue Active Banner */}
       {activeQueue ? (
-        <div className="p-8 rounded-2xl bg-wood-900 border border-brass-500/40 shadow-2xl flex flex-col items-center justify-center text-center gap-4 animate-fadeIn">
-          <div className="w-14 h-14 rounded-full border-4 border-brass-500 border-t-transparent animate-spin mb-2" />
-          <h2 className="text-xl font-serif text-parchment-100">Finding Opponent</h2>
-          <p className="text-xs text-parchment-400">
-            {activeQueue.timeControl} • Waiting: <span className="font-mono text-parchment-200">{activeQueue.waitSeconds}s</span>
-          </p>
-          <div className="text-[11px] px-3 py-1 rounded-full bg-wood-950 border border-wood-800 text-parchment-400 font-mono">
-            Rating Tolerance: ±{activeQueue.ratingRange}
+        <div className="card p-8 sm:p-12 flex flex-col items-center text-center gap-4 animate-fadeIn">
+          <div className="relative w-24 h-24 flex items-center justify-center">
+            <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full animate-[spin_4s_linear_infinite]" aria-hidden="true">
+              <circle cx="50" cy="50" r="46" fill="none" strokeWidth="4" className="stroke-wood-800" />
+              <circle cx="50" cy="50" r="46" fill="none" strokeWidth="4" strokeLinecap="round" strokeDasharray="72 217" className="stroke-brass-500" />
+            </svg>
+            <span className="w-14 text-center font-serif text-2xl font-bold tabular-nums">{activeQueue.waitSeconds}s</span>
           </div>
-          <button
-            onClick={handleCancelQueue}
-            className="mt-4 px-6 py-2.5 rounded-lg bg-wood-950 hover:bg-wood-800 border border-wood-700 text-parchment-300 text-xs font-semibold transition-colors cursor-pointer"
-          >
-            Cancel Queue
-          </button>
+          <h2 className="h2">Finding an opponent for {activeQueue.timeControl}</h2>
+          <div className="chip-off flex items-center">Rating range ±{activeQueue.ratingRange}</div>
+          <button onClick={handleCancelQueue} className="btn-secondary w-full max-w-xs">Cancel</button>
         </div>
       ) : (
-        <div className="flex flex-col gap-4">
-          {/* Category Tabs */}
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <h2 className="text-xs uppercase tracking-wider text-parchment-400 font-bold">
-              Time Controls
-            </h2>
-            <div className="flex items-center gap-1 bg-wood-900 p-1 rounded-xl border border-wood-800 overflow-x-auto no-scrollbar max-w-full">
-              {categories.map((cat) => (
-                <button
-                  key={cat.id}
-                  onClick={() => setActiveCategory(cat.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
-                    activeCategory === cat.id
-                      ? 'bg-wood-800 text-brass-300 font-semibold shadow-sm'
-                      : 'text-parchment-400 hover:text-parchment-200'
-                  }`}
-                >
-                  {cat.label}
-                </button>
-              ))}
-            </div>
+        <>
+          <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-3 px-3 sm:mx-0 sm:px-0">
+            {categories.map(cat => (
+              <button key={cat.id} onClick={() => setActiveCategory(cat.id)} className={activeCategory === cat.id ? 'chip-on' : 'chip-off'}>{cat.label}</button>
+            ))}
           </div>
-
-          {/* Time Controls Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
-            {filteredControls.map((tc) => {
+          <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2 sm:gap-3">
+            {filteredControls.map(tc => {
               const Icon = tc.icon;
-              const waitingCount = queueCounts[tc.speed] || 0;
+              const waiting = queueCounts[tc.speed] || 0;
               return (
-                <button
-                  key={tc.speed}
-                  onClick={() => handleJoinQueue(tc.speed)}
-                  className="p-4 rounded-xl bg-wood-900 border border-wood-800 hover:border-brass-500/50 hover:bg-wood-850 flex flex-col justify-between gap-3 transition-all hover:-translate-y-0.5 shadow-md group text-left cursor-pointer min-h-[120px]"
-                >
-                  <div className="flex items-center justify-between w-full">
-                    <Icon className="w-5 h-5 group-hover:scale-110 transition-transform drop-shadow" />
-                    <span className="text-[11px] font-mono font-bold text-parchment-500 group-hover:text-brass-300">
-                      {tc.speed}
-                    </span>
-                  </div>
-                  <div>
-                    <div className="text-xl font-serif font-bold text-parchment-100 group-hover:text-parchment-50 transition-colors">
-                      {tc.title}
-                    </div>
-                    <div className="text-[11px] font-medium text-parchment-400">
-                      {tc.sub}
-                    </div>
-
-                    {/* Live Waiting Badge */}
-                    <div className="mt-2 flex items-center">
-                      {waitingCount > 0 ? (
-                        <span className="inline-flex items-center gap-1.5 text-[10px] text-emerald-400 font-mono py-0.5">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                          <span>{waitingCount} {waitingCount === 1 ? 'person waiting' : 'people waiting'}</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 text-[10px] text-parchment-600 font-mono py-0.5">
-                          <span className="w-1 h-1 rounded-full bg-wood-700" />
-                          <span>0 waiting</span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
+                <button key={tc.speed} onClick={() => play(tc.speed)} className={`card card-hover p-3 sm:p-4 flex flex-col items-center gap-1 cursor-pointer ${quickTc === tc.speed ? '!border-brass-500' : ''}`}>
+                  <Icon className="w-5 h-5" />
+                  <span className="text-lg sm:text-xl font-extrabold">{tc.title}</span>
+                  <span className="text-[11px] text-parchment-500">{tc.sub}</span>
+                  <span className={`text-[10px] font-bold flex items-center gap-1 ${waiting ? 'text-mint-400' : 'text-parchment-600'}`}>
+                    {waiting > 0 && <span className="w-1.5 h-1.5 rounded-full bg-mint-400 animate-pulse" />}{waiting} waiting
+                  </span>
                 </button>
               );
             })}
           </div>
-        </div>
+        </>
       )}
 
       {/* Join Room Code Section */}
-      <div className="p-6 rounded-2xl bg-wood-900 border border-wood-800 flex flex-col md:flex-row md:items-center justify-between gap-5 shadow-xl">
+      <div className="card p-4 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5 shadow-xl">
         <div className="flex items-center gap-3.5">
           <div className="w-10 h-10 rounded-xl bg-wood-950 border border-brass-500/30 flex items-center justify-center shrink-0 shadow-inner">
             <KeyRound className="w-5 h-5 text-brass-400" />
@@ -469,7 +420,7 @@ export default function PlayPage() {
               value={joinCode}
               onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
               placeholder="E.G. K9W42B"
-              className="w-48 h-11 px-4 rounded-xl bg-wood-950 border border-wood-700 focus:border-brass-500 focus:ring-1 focus:ring-brass-500/50 text-sm font-mono tracking-widest text-parchment-100 placeholder:text-parchment-600 outline-none uppercase transition-colors"
+              className="flex-1 min-w-0 md:w-48 h-11 px-4 rounded-xl bg-wood-950 border border-wood-700 focus:border-brass-500 focus:ring-1 focus:ring-brass-500/50 text-sm font-mono tracking-widest text-parchment-100 placeholder:text-parchment-600 outline-none uppercase transition-colors"
             />
             <button
               type="submit"
@@ -485,8 +436,8 @@ export default function PlayPage() {
 
       {/* Custom Challenge Modal */}
       {challengeModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
-          <div className="w-full max-w-lg rounded-2xl bg-wood-900 border border-brass-500/30 p-6 shadow-2xl text-parchment-100 flex flex-col gap-5">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
+          <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-wood-900 border border-wood-700 p-5 sm:p-6 shadow-2xl text-parchment-100 flex flex-col gap-5">
             <div className="flex items-center justify-between pb-3 border-b border-wood-800">
               <div className="flex items-center gap-2">
                 <SlidersHorizontal className="w-4 h-4 text-brass-400" />

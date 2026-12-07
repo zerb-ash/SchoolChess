@@ -97,7 +97,7 @@ export function ActiveGameDock() {
   };
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 animate-fadeIn select-none">
+    <div className="fixed bottom-20 lg:bottom-4 right-3 lg:right-4 z-30 animate-fadeIn select-none">
       <div className="bg-wood-900 border border-brass-500/50 rounded-2xl p-3.5 shadow-2xl flex flex-col gap-2.5 max-w-xs text-parchment-100 backdrop-blur-md">
         <div className="flex items-center justify-between gap-2 border-b border-wood-800 pb-2">
           <div className="flex items-center gap-2">

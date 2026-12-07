@@ -5,12 +5,19 @@ import { ClassBadge } from './ClassBadge';
 
 export const ReviewMoveList: React.FC<{ moves: ReviewMove[]; current: number; onSelect: (p: number) => void }> = ({ moves, current, onSelect }) => {
   const ref = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => { ref.current?.scrollIntoView({ block: 'nearest' }); }, [current]);
+  // Scroll only the list box. scrollIntoView would also scroll the page and push the board off a phone screen.
+  useEffect(() => {
+    const el = ref.current, box = el?.parentElement?.parentElement;
+    if (!el || !box) return;
+    const e = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+    if (e.top < b.top) box.scrollTop -= b.top - e.top;
+    else if (e.bottom > b.bottom) box.scrollTop += e.bottom - b.bottom;
+  }, [current]);
   const rows = [];
   for (let i = 0; i < moves.length; i += 2) rows.push([moves[i], moves[i + 1]]);
   const Cell = ({ m }: { m?: ReviewMove }) => !m ? <div /> : (
     <button ref={current === m.ply ? ref : undefined} onClick={() => onSelect(m.ply)}
-      className={`flex items-center gap-1.5 px-2 py-1 rounded text-left font-mono text-xs cursor-pointer transition-colors ${current === m.ply ? 'bg-brass-500/25 text-parchment-50' : 'text-parchment-200 hover:bg-wood-800'}`}>
+      className={`flex items-center gap-1.5 h-7 px-2 rounded text-left font-mono text-xs cursor-pointer transition-colors ${current === m.ply ? 'bg-brass-500/25 text-parchment-50' : 'text-parchment-200 hover:bg-wood-800'}`}>
       <span className="font-semibold">{m.san}</span><ClassBadge cls={m.cls} size={14} />
     </button>
   );

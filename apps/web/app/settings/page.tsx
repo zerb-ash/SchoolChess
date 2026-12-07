@@ -1,344 +1,166 @@
 'use client';
 
+import { PageHeader } from '../../components/ui/PageHeader';
 import React, { useState } from 'react';
-import { useAppSettings, PRESET_THEMES } from '../../lib/useSettings';
-import { Settings as SettingsIcon, Palette, Volume2, Eye, Sliders, Zap, Check } from 'lucide-react';
+import { useAppSettings, DEFAULT_SETTINGS, AppSettings } from '../../lib/useSettings';
+import { SURFACES, ACCENTS, BOARDS, HIGHLIGHTS } from '../../lib/theme';
+import { resetSeen } from '../../lib/seen';
 import { soundSystem } from '../../lib/audio';
+import { ChangePassword } from '../../components/ui/ChangePassword';
+import { useAuth } from '../../lib/useAuth';
+import { authHeaders } from '../../lib/authHeaders';
+import { getApiBaseUrl } from '../../lib/config';
+import { scopedKey } from '../../lib/account';
+import { MiniBoard } from '../../components/board/MiniBoard';
 
-const PALETTE_SWATCHES = [
-  { name: 'Maple Light', hex: '#f0d9b5' },
-  { name: 'Walnut Dark', hex: '#b58863' },
-  { name: 'Antique Ivory', hex: '#ede3d1' },
-  { name: 'Mahogany Dark', hex: '#8a6240' },
-  { name: 'Tournament Baize', hex: '#5b7c4b' },
-  { name: 'Parchment White', hex: '#eeeed2' },
-  { name: 'Smoked Oak', hex: '#3a332d' },
-  { name: 'Slate Gray', hex: '#64748b' },
-];
+const DATA_KEYS = ['xchess_progress_v1', 'xchess_served_v1', 'xchess_done_v1', 'xchess_redesign_settings_v3'];
 
 export default function SettingsPage() {
   const { settings, updateSettings } = useAppSettings();
-  const [copiedStatus, setCopiedStatus] = useState(false);
+  const [note, setNote] = useState('');
+  const { user } = useAuth();
 
-  const handleVolumeChange = (vol: number) => {
-    updateSettings({ volume: vol });
-    soundSystem.setVolume(vol);
+  const section = (title: string, children: React.ReactNode) => (
+    <section className="card p-4 sm:p-5 flex flex-col gap-1">
+      <h2 className="h2 mb-2">{title}</h2>
+      {children}
+    </section>
+  );
+  const row = (label: string, hint: string, control: React.ReactNode) => (
+    <div className="flex flex-wrap items-center justify-between gap-3 py-3 border-t border-wood-800 first-of-type:border-0">
+      <div className="min-w-0">
+        <div className="text-sm font-semibold">{label}</div>
+        <div className="text-xs text-parchment-500">{hint}</div>
+      </div>
+      {control}
+    </div>
+  );
+  const toggle = (key: keyof AppSettings, label: string, hint: string) => row(label, hint,
+    <button role="switch" aria-checked={!!settings[key]} aria-label={label}
+      onClick={() => { updateSettings({ [key]: !settings[key] }); if (key === 'soundEnabled' && !settings.soundEnabled) setTimeout(() => soundSystem.playMove(), 50); }}
+      className={`w-11 h-6 shrink-0 rounded-full relative cursor-pointer transition-colors ${settings[key] ? 'bg-brass-500' : 'bg-wood-700'}`}>
+      <span className={`absolute top-1 w-4 h-4 rounded-full bg-white shadow transition-all ${settings[key] ? 'left-6' : 'left-1'}`} />
+    </button>);
+  const choice = <K extends keyof AppSettings>(key: K, options: [AppSettings[K], string][]) => (
+    <div className="flex gap-1.5 flex-wrap">
+      {options.map(([value, label]) => (
+        <button key={String(value)} onClick={() => updateSettings({ [key]: value })} aria-pressed={settings[key] === value} className={settings[key] === value ? 'chip-on' : 'chip-off'}>{label}</button>
+      ))}
+    </div>
+  );
+  const swatches = (key: 'surface' | 'accent' | 'highlight', options: [string, string, string][]) => (
+    <div className="flex gap-2 flex-wrap">
+      {options.map(([id, label, color]) => (
+        <button key={id} title={label} aria-label={label} aria-pressed={settings[key] === id} onClick={() => updateSettings({ [key]: id })}
+          className={`w-9 h-9 rounded-full cursor-pointer border-2 transition-transform hover:scale-110 ${settings[key] === id ? 'border-white' : 'border-wood-700'}`} style={{ background: color }} />
+      ))}
+    </div>
+  );
+  const colorInput = (key: 'customLight' | 'customDark', label: string) => (
+    <label className="flex items-center gap-2 text-xs text-parchment-500">
+      <input type="color" value={settings[key]} onChange={e => updateSettings({ [key]: e.target.value, themeName: 'custom' })} className="w-9 h-9 rounded-lg bg-transparent cursor-pointer" />
+      {label}
+    </label>
+  );
+
+  const exportData = () => {
+    const data = Object.fromEntries(DATA_KEYS.map(k => [k, localStorage.getItem(k === 'xchess_redesign_settings_v3' ? k : scopedKey(k))]));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+    a.download = 'xchess-backup.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
   };
-
-  const handleSoundToggle = (enabled: boolean) => {
-    updateSettings({ soundEnabled: enabled });
-    soundSystem.setEnabled(enabled);
-    if (enabled) {
-      soundSystem.playMove();
+  const importData = async (file?: File) => {
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      DATA_KEYS.forEach(k => { if (typeof data[k] === 'string') localStorage.setItem(k === 'xchess_redesign_settings_v3' ? k : scopedKey(k), data[k]); });
+      window.location.reload();
+    } catch { setNote('That file is not an XChess backup.'); }
+  };
+  const resetProgress = async () => {
+    if (!confirm('Erase all puzzles, openings, drills and accomplishments saved on this device? This cannot be undone.')) return;
+    // the server copy too, or it would come straight back
+    if (user) {
+      const res = await fetch(`${getApiBaseUrl()}/api/v1/progress`, { method: 'DELETE', headers: authHeaders() }).catch(() => null);
+      if (!res?.ok) { setNote('Could not reach the server, so nothing was erased.'); return; }
     }
+    localStorage.removeItem(scopedKey('xchess_progress_v1'));
+    resetSeen();
+    window.location.reload();
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-8 flex flex-col gap-8">
-      <div>
-        <h1 className="text-2xl font-serif font-bold text-parchment-100 flex items-center gap-2">
-          <SettingsIcon className="w-5 h-5 text-brass-400" />
-          <span>Preferences</span>
-        </h1>
-        <p className="text-xs text-parchment-400 mt-1">Customize board appearance, square colors, audio, and move indicators</p>
-      </div>
+    <div className="page">
+      <PageHeader title="Settings" sub="Changes apply straight away and are saved on this device." />
 
-      <div className="flex flex-col gap-6">
-        {/* Appearance & Themes Card */}
-        <div className="bg-wood-900 border border-wood-800 rounded-2xl p-6 shadow-xl flex flex-col gap-6">
-          <h2 className="text-xs font-serif font-bold uppercase tracking-wider text-parchment-300 flex items-center gap-2">
-            <Palette className="w-4 h-4 text-brass-400" />
-            <span>Board Themes</span>
-          </h2>
+      <div className="grid lg:grid-cols-[1fr_300px] gap-4 items-start">
+        <aside className="lg:order-2 lg:sticky lg:top-6">
+          <div className="card p-3">
+            <MiniBoard fen="r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R" className="w-full max-w-[280px] mx-auto !h-auto aspect-square" />
+            <p className="text-xs text-parchment-500 text-center mt-2">Preview</p>
+          </div>
+        </aside>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            {Object.entries(PRESET_THEMES).map(([name, colors]) => {
-              const isSelected = settings.themeName === name;
-              return (
-                <button
-                  key={name}
-                  onClick={() => updateSettings({ themeName: name as any })}
-                  className={`p-3 rounded-xl border flex flex-col items-center gap-2 transition-all cursor-pointer ${
-                    isSelected
-                      ? 'border-brass-400 bg-wood-850 shadow-lg'
-                      : 'border-wood-800 bg-wood-950/60 hover:bg-wood-850'
-                  }`}
-                >
-                  <div className="w-12 h-12 rounded-lg overflow-hidden grid grid-cols-2 grid-rows-2 shadow border border-wood-700">
-                    <div style={{ backgroundColor: colors.light }} />
-                    <div style={{ backgroundColor: colors.dark }} />
-                    <div style={{ backgroundColor: colors.dark }} />
-                    <div style={{ backgroundColor: colors.light }} />
-                  </div>
-                  <span className="text-xs font-semibold capitalize text-parchment-200">
-                    {name.replace('_', ' ')}
+        <div className="flex flex-col gap-4 min-w-0 lg:order-1">
+          {section('Appearance', <>
+            {row('Background', 'The colour behind everything', swatches('surface', Object.entries(SURFACES).map(([id, s]) => [id, s.label, s.hex[2]])))}
+            {row('Accent', 'Buttons, highlights and progress bars', swatches('accent', Object.entries(ACCENTS).map(([id, a]) => [id, a.label, a.hex[4]])))}
+            {row('Text size', 'Scales the whole interface', choice('textSize', [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']]))}
+            {toggle('reduceMotion', 'Reduce motion', 'Turn off slides and transitions')}
+          </>)}
+
+          {section('Board', <>
+            <div className="grid grid-cols-4 gap-2 py-1">
+              {Object.entries(BOARDS).map(([id, b]) => (
+                <button key={id} onClick={() => updateSettings({ themeName: id })} aria-pressed={settings.themeName === id}
+                  className={`p-2 rounded-xl border flex flex-col items-center gap-1.5 cursor-pointer ${settings.themeName === id ? 'border-brass-400 bg-wood-850' : 'border-wood-800 hover:border-wood-600'}`}>
+                  <span className="w-full max-w-[3rem] aspect-square rounded-md overflow-hidden grid grid-cols-2 grid-rows-2">
+                    {[b.light, b.dark, b.dark, b.light].map((c, i) => <span key={i} style={{ background: c }} />)}
                   </span>
+                  <span className="text-[11px] truncate max-w-full">{b.label}</span>
                 </button>
-              );
-            })}
-          </div>
-
-          {/* Custom Color Swatches Picker */}
-          <div className="p-4 rounded-xl bg-wood-950 border border-wood-800 flex flex-col gap-4">
-            <div>
-              <span className="text-xs font-bold text-parchment-200 block uppercase tracking-wider">Custom Square Colors</span>
-              <span className="text-[11px] text-parchment-400">Select curated wood swatches or enter hex codes</span>
+              ))}
             </div>
+            {row('Custom squares', 'Pick your own two colours', <div className="flex gap-4">{colorInput('customLight', 'Light')}{colorInput('customDark', 'Dark')}</div>)}
+            {row('Last-move colour', 'Shows where the last piece moved', swatches('highlight', Object.entries(HIGHLIGHTS).map(([id, h]) => [id, h.label, h.hex])))}
+            {row('Piece size', 'How much of each square a piece fills', choice('pieceSize', [['normal', 'Normal'], ['large', 'Large']]))}
+            {toggle('boardFrame', 'Board frame', 'A border around the board')}
+            {toggle('showCoordinates', 'Coordinates', 'Ranks and files on the board edge')}
+            {toggle('highlightLastMove', 'Highlight last move', 'Shade the squares of the previous move')}
+            {toggle('highlightLegalMoves', 'Show legal moves', 'Dots on the squares a piece can reach')}
+          </>)}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="flex flex-col gap-2">
-                <span className="text-[11px] text-parchment-400 font-medium">Light Squares:</span>
-                <div className="flex items-center gap-2">
-                  <div
-                    className="w-8 h-8 rounded-lg border border-wood-700 shadow-inner"
-                    style={{ backgroundColor: settings.customLight }}
-                  />
-                  <input
-                    type="text"
-                    value={settings.customLight}
-                    onChange={(e) => updateSettings({ customLight: e.target.value, themeName: 'custom' })}
-                    className="w-28 px-2 py-1.5 rounded-lg custom-input font-mono text-xs text-parchment-100 uppercase"
-                  />
-                </div>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {PALETTE_SWATCHES.slice(0, 4).map((swatch) => (
-                    <button
-                      key={swatch.name}
-                      title={swatch.name}
-                      onClick={() => updateSettings({ customLight: swatch.hex, themeName: 'custom' })}
-                      className="w-6 h-6 rounded-md border border-wood-700 hover:scale-110 transition-transform cursor-pointer"
-                      style={{ backgroundColor: swatch.hex }}
-                    />
-                  ))}
-                </div>
-              </div>
+          {section('Gameplay', <>
+            {toggle('enablePremoves', 'Premoves', 'Queue a move during your opponent’s turn')}
+            {toggle('autoQueenPromotion', 'Always promote to queen', 'Skip the promotion picker')}
+            {toggle('autoFlipWhenBlack', 'Flip board as Black', 'Keep your pieces at the bottom')}
+            {toggle('confirmMove', 'Confirm moves', 'Ask before sending a move in online games')}
+            {toggle('clockTenths', 'Tenths on low time', 'Show tenths of a second under 20 seconds')}
+          </>)}
 
-              <div className="flex flex-col gap-2">
-                <span className="text-[11px] text-parchment-400 font-medium">Dark Squares:</span>
-                <div className="flex items-center gap-2">
-                  <div
-                    className="w-8 h-8 rounded-lg border border-wood-700 shadow-inner"
-                    style={{ backgroundColor: settings.customDark }}
-                  />
-                  <input
-                    type="text"
-                    value={settings.customDark}
-                    onChange={(e) => updateSettings({ customDark: e.target.value, themeName: 'custom' })}
-                    className="w-28 px-2 py-1.5 rounded-lg custom-input font-mono text-xs text-parchment-100 uppercase"
-                  />
-                </div>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {PALETTE_SWATCHES.slice(4).map((swatch) => (
-                    <button
-                      key={swatch.name}
-                      title={swatch.name}
-                      onClick={() => updateSettings({ customDark: swatch.hex, themeName: 'custom' })}
-                      className="w-6 h-6 rounded-md border border-wood-700 hover:scale-110 transition-transform cursor-pointer"
-                      style={{ backgroundColor: swatch.hex }}
-                    />
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+          {section('Puzzles', <>
+            {toggle('puzzleAutoNext', 'Auto-advance', 'Load the next puzzle after a flawless solve')}
+            {toggle('puzzleShowRating', 'Show rating while solving', 'Turn off to solve without knowing the difficulty')}
+          </>)}
 
-        {/* Audio Card */}
-        <div className="bg-wood-900 border border-wood-800 rounded-2xl p-6 shadow-xl flex flex-col gap-6">
-          <h2 className="text-xs font-serif font-bold uppercase tracking-wider text-parchment-300 flex items-center gap-2">
-            <Volume2 className="w-4 h-4 text-brass-400" />
-            <span>Sound Effects</span>
-          </h2>
+          {section('Sound', <>
+            {toggle('soundEnabled', 'Sounds', 'Moves, captures, checks and results')}
+            {row('Volume', `${Math.round(settings.volume * 100)}%`, <input type="range" min="0" max="1" step="0.05" value={settings.volume} disabled={!settings.soundEnabled} aria-label="Volume" onChange={e => updateSettings({ volume: +e.target.value })} onPointerUp={() => soundSystem.playMove()} className="w-48 accent-brass-500 disabled:opacity-40" />)}
+          </>)}
 
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="text-xs font-bold text-parchment-200 block">Move Audio</span>
-                <span className="text-[11px] text-parchment-400">Play acoustic piece clicks, checks, and game results</span>
-              </div>
-              <button
-                onClick={() => handleSoundToggle(!settings.soundEnabled)}
-                className={`w-11 h-6 rounded-full transition-colors relative cursor-pointer ${
-                  settings.soundEnabled ? 'bg-brass-600' : 'bg-wood-950 border border-wood-800'
-                }`}
-              >
-                <div
-                  className={`w-4 h-4 rounded-full bg-parchment-100 shadow transition-transform absolute top-1 ${
-                    settings.soundEnabled ? 'left-6' : 'left-1'
-                  }`}
-                />
-              </button>
-            </div>
+          {user && section('Password', <ChangePassword />)}
 
-            {settings.soundEnabled && (
-              <div className="flex items-center gap-4 pt-2">
-                <span className="text-[11px] text-parchment-400 w-24">Master Volume:</span>
-                <input
-                  type="range"
-                  min="0"
-                  max="1"
-                  step="0.05"
-                  value={settings.volume}
-                  onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
-                  className="flex-1 accent-brass-500 h-1.5 bg-wood-950 rounded-lg cursor-pointer"
-                />
-                <span className="text-xs font-mono font-bold text-parchment-300 w-10 text-right">
-                  {Math.round(settings.volume * 100)}%
-                </span>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Board Guides Card */}
-        <div className="bg-wood-900 border border-wood-800 rounded-2xl p-6 shadow-xl flex flex-col gap-4">
-          <h2 className="text-xs font-serif font-bold uppercase tracking-wider text-parchment-300 flex items-center gap-2">
-            <Eye className="w-4 h-4 text-brass-400" />
-            <span>Visual Guides</span>
-          </h2>
-
-          <div className="flex items-center justify-between py-2 border-b border-wood-800">
-            <div>
-              <span className="text-xs font-bold text-parchment-200 block">Board Coordinates</span>
-              <span className="text-[11px] text-parchment-400">Display ranks (1-8) and files (a-h) along the board edge</span>
-            </div>
-            <button
-              onClick={() => updateSettings({ showCoordinates: !settings.showCoordinates })}
-              className={`w-11 h-6 rounded-full transition-colors relative cursor-pointer ${
-                settings.showCoordinates ? 'bg-brass-600' : 'bg-wood-950 border border-wood-800'
-              }`}
-            >
-              <div
-                className={`w-4 h-4 rounded-full bg-parchment-100 shadow transition-transform absolute top-1 ${
-                  settings.showCoordinates ? 'left-6' : 'left-1'
-                }`}
-              />
-            </button>
-          </div>
-
-          <div className="flex items-center justify-between py-2 border-b border-wood-800">
-            <div>
-              <span className="text-xs font-bold text-parchment-200 block">Highlight Last Move</span>
-              <span className="text-[11px] text-parchment-400">Shade origin and destination squares of the previous move</span>
-            </div>
-            <button
-              onClick={() => updateSettings({ highlightLastMove: !settings.highlightLastMove })}
-              className={`w-11 h-6 rounded-full transition-colors relative cursor-pointer ${
-                settings.highlightLastMove ? 'bg-brass-600' : 'bg-wood-950 border border-wood-800'
-              }`}
-            >
-              <div
-                className={`w-4 h-4 rounded-full bg-parchment-100 shadow transition-transform absolute top-1 ${
-                  settings.highlightLastMove ? 'left-6' : 'left-1'
-                }`}
-              />
-            </button>
-          </div>
-
-          <div className="flex items-center justify-between py-2">
-            <div>
-              <span className="text-xs font-bold text-parchment-200 block">Legal Move Indicators</span>
-              <span className="text-[11px] text-parchment-400">Show destination dots and capture rings for selected pieces</span>
-            </div>
-            <button
-              onClick={() => updateSettings({ highlightLegalMoves: !settings.highlightLegalMoves })}
-              className={`w-11 h-6 rounded-full transition-colors relative cursor-pointer ${
-                settings.highlightLegalMoves ? 'bg-brass-600' : 'bg-wood-950 border border-wood-800'
-              }`}
-            >
-              <div
-                className={`w-4 h-4 rounded-full bg-parchment-100 shadow transition-transform absolute top-1 ${
-                  settings.highlightLegalMoves ? 'left-6' : 'left-1'
-                }`}
-              />
-            </button>
-          </div>
-        </div>
-
-        {/* Gameplay & Move Mechanics Card */}
-        <div className="bg-wood-900 border border-wood-800 rounded-2xl p-6 shadow-xl flex flex-col gap-4">
-          <h2 className="text-xs font-serif font-bold uppercase tracking-wider text-parchment-300 flex items-center gap-2">
-            <Sliders className="w-4 h-4 text-brass-400" />
-            <span>Gameplay & Mechanics</span>
-          </h2>
-
-          <div className="flex items-center justify-between py-2 border-b border-wood-800">
-            <div>
-              <span className="text-xs font-bold text-parchment-200 block">Premoves</span>
-              <span className="text-[11px] text-parchment-400">Queue your next move during opponent turn for sub-50ms execution</span>
-            </div>
-            <button
-              onClick={() => updateSettings({ enablePremoves: !settings.enablePremoves })}
-              className={`w-11 h-6 rounded-full transition-colors relative cursor-pointer ${
-                settings.enablePremoves ? 'bg-brass-600' : 'bg-wood-950 border border-wood-800'
-              }`}
-            >
-              <div
-                className={`w-4 h-4 rounded-full bg-parchment-100 shadow transition-transform absolute top-1 ${
-                  settings.enablePremoves ? 'left-6' : 'left-1'
-                }`}
-              />
-            </button>
-          </div>
-
-          <div className="flex items-center justify-between py-2 border-b border-wood-800">
-            <div>
-              <span className="text-xs font-bold text-parchment-200 block">Auto-Promote to Queen</span>
-              <span className="text-[11px] text-parchment-400">Instantly promote pawns to queen without opening the promotion dialog</span>
-            </div>
-            <button
-              onClick={() => updateSettings({ autoQueenPromotion: !settings.autoQueenPromotion })}
-              className={`w-11 h-6 rounded-full transition-colors relative cursor-pointer ${
-                settings.autoQueenPromotion ? 'bg-brass-600' : 'bg-wood-950 border border-wood-800'
-              }`}
-            >
-              <div
-                className={`w-4 h-4 rounded-full bg-parchment-100 shadow transition-transform absolute top-1 ${
-                  settings.autoQueenPromotion ? 'left-6' : 'left-1'
-                }`}
-              />
-            </button>
-          </div>
-
-          <div className="flex items-center justify-between py-2 border-b border-wood-800">
-            <div>
-              <span className="text-xs font-bold text-parchment-200 block">Auto-Flip When Playing Black</span>
-              <span className="text-[11px] text-parchment-400">Automatically orient the board so your pieces are on the bottom</span>
-            </div>
-            <button
-              onClick={() => updateSettings({ autoFlipWhenBlack: !settings.autoFlipWhenBlack })}
-              className={`w-11 h-6 rounded-full transition-colors relative cursor-pointer ${
-                settings.autoFlipWhenBlack ? 'bg-brass-600' : 'bg-wood-950 border border-wood-800'
-              }`}
-            >
-              <div
-                className={`w-4 h-4 rounded-full bg-parchment-100 shadow transition-transform absolute top-1 ${
-                  settings.autoFlipWhenBlack ? 'left-6' : 'left-1'
-                }`}
-              />
-            </button>
-          </div>
-
-          <div className="flex items-center justify-between py-2">
-            <div>
-              <span className="text-xs font-bold text-parchment-100 block">Confirm Every Move</span>
-              <span className="text-[11px] text-parchment-400">
-                Confirm before submitting moves in online games
-              </span>
-            </div>
-            <button
-              onClick={() => updateSettings({ confirmMove: !settings.confirmMove })}
-              className={`w-11 h-6 rounded-full transition-colors relative cursor-pointer ${
-                settings.confirmMove ? 'bg-brass-600' : 'bg-wood-950 border border-wood-800'
-              }`}
-            >
-              <div
-                className={`w-4 h-4 rounded-full bg-parchment-100 shadow transition-transform absolute top-1 ${
-                  settings.confirmMove ? 'left-6' : 'left-1'
-                }`}
-              />
-            </button>
-          </div>
+          {section('Your data', <>
+            {row('Back up progress', 'Puzzles, accomplishments and settings live in this browser', <div className="flex gap-2">
+              <button className="btn-secondary" onClick={exportData}>Export</button>
+              <label className="btn-secondary">Import<input type="file" accept="application/json" className="hidden" onChange={e => importData(e.target.files?.[0])} /></label>
+            </div>)}
+            {row('Reset settings', 'Back to the default look and behaviour', <button className="btn-secondary" onClick={() => updateSettings(DEFAULT_SETTINGS)}>Reset</button>)}
+            {row('Erase progress', 'On this device and your account', <button className="btn border-salon-crimson/60 text-red-300 hover:bg-salon-crimson/20" onClick={resetProgress}>Erase</button>)}
+            {note && <p className="text-xs text-red-300" role="alert">{note}</p>}
+          </>)}
         </div>
       </div>
     </div>

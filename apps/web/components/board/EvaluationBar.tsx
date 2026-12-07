@@ -30,7 +30,7 @@ export const EvaluationBar: React.FC<EvaluationBarProps> = ({
   const fillPercent = orientation === 'white' ? whitePercent : 100 - whitePercent;
 
   return (
-    <div className="relative w-8 sm:w-10 h-full rounded-xl overflow-hidden border border-wood-700/80 bg-wood-950 flex flex-col justify-end shadow-inner select-none">
+    <div className="relative w-full h-full rounded-md overflow-hidden border border-wood-700/80 bg-wood-950 flex flex-col justify-end shadow-inner select-none">
       {/* Black's share (top) is the dark wood background */}
       {/* White's share (bottom) is the ivory parchment fill */}
       <div
@@ -45,7 +45,7 @@ export const EvaluationBar: React.FC<EvaluationBarProps> = ({
         }`}
       >
         <span
-          className={`w-full text-center text-[10px] sm:text-[11px] font-mono font-bold tracking-tighter whitespace-nowrap overflow-hidden ${
+          className={`hidden sm:block w-full text-center text-[10px] font-mono font-bold tracking-tighter whitespace-nowrap overflow-hidden ${
             fillPercent >= 50
               ? 'text-wood-950'
               : 'text-parchment-100'

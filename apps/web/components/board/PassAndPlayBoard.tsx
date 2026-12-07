@@ -204,9 +204,9 @@ export const PassAndPlayBoard: React.FC = () => {
   };
 
   return (
-    <div className="w-full max-w-6xl mx-auto flex flex-col lg:flex-row items-center lg:items-start justify-center gap-8 py-4 px-4">
+    <div className="w-full flex flex-col lg:flex-row items-center lg:items-start justify-center gap-6">
       {/* Board Left Column */}
-      <div className="flex flex-col items-center w-full max-w-[620px]">
+      <div className="flex flex-col items-center w-full max-w-[min(620px,max(320px,calc(100dvh-345px)))]">
         {/* Top Player Card (Black when normal orientation) */}
         <div className="w-full flex items-center justify-between mb-2 px-1">
           <div className="flex items-center gap-2">
@@ -242,7 +242,7 @@ export const PassAndPlayBoard: React.FC = () => {
         />
 
         {/* Bottom Player Card (White when normal orientation) */}
-        <div className="w-full flex items-center justify-between mt-2 px-1">
+        <div className="w-full flex items-center justify-between mt-4 px-1">
           <div className="flex items-center gap-2">
             <div
               className={`w-3 h-3 rounded-full border border-zinc-600 ${

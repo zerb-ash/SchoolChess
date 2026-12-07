@@ -171,8 +171,7 @@ export class TabSocketManager {
       return;
     }
 
-    const urlWithToken = this.token ? `${this.wsUrl}?token=${this.token}` : this.wsUrl;
-    this.socket = new WebSocket(urlWithToken);
+    this.socket = new WebSocket(this.wsUrl, this.options.protocols);
 
     this.socket.onopen = () => {
       this.broadcastIpc({ type: 'SERVER_CONNECTION_STATUS', isConnected: true });

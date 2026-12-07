@@ -1,0 +1,2 @@
+{ "name": "XChess", "short_name": "XChess", "start_url": "/", "display": "standalone", "background_color": "#121311", "theme_color": "#121311",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }] }

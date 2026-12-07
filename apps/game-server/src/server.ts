@@ -2,19 +2,44 @@ import fastify from 'fastify';
 import websocket from '@fastify/websocket';
 import cors from '@fastify/cors';
 import url from 'node:url';
+import { randomUUID } from 'node:crypto';
 import { WebSocket } from 'ws';
 import { roomManager } from './rooms/room-manager.js';
 import { MoveSubmissionSchema, DrawActionSchema, ResignSchema, GameJoinSchema } from '@schoolchess/shared-types';
+
+/** Asks the API who owns a session token. */
+async function verifyToken(token: string): Promise<{ id: string; username: string } | null> {
+  if (!token) return null;
+  try {
+    const res = await fetch(`${process.env.API_URL || 'http://localhost:4000'}/api/v1/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(5000),
+    });
+    return res.ok ? (((await res.json()) as any).user ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** nginx connects from loopback too, but always adds X-Forwarded-For. */
+const isInternal = (req: { socket: { remoteAddress?: string }; headers: Record<string, unknown> }) =>
+  ['127.0.0.1', '::1', '::ffff:127.0.0.1', ''].includes(req.socket.remoteAddress ?? '') && !req.headers['x-forwarded-for'];
 
 export function buildGameServer() {
   const app = fastify({
     bodyLimit: 16384,
   });
 
+  app.addHook('onRequest', async (req, reply) => {
+    if (req.url.startsWith('/internal/') && !isInternal(req)) return reply.code(403).send({ error: 'FORBIDDEN' });
+  });
+
   app.register(cors, { origin: true });
   app.register(websocket, {
     options: {
       maxPayload: 4096, // 4 KB hard frame cap
+      // credentials arrive as extra subprotocols (never in the URL, which gets logged); echo only ours
+      handleProtocols: (protocols: Set<string>) => (protocols.has('xchess') ? 'xchess' : false),
     },
   });
 
@@ -29,8 +54,8 @@ export function buildGameServer() {
   app.post('/internal/rooms/create', async (req, reply) => {
     const body = req.body as {
       gameId: string;
-      white: { id: string; username: string; rating?: number };
-      black: { id: string; username: string; rating?: number };
+      white: { id: string; username: string; rating?: number; key?: string };
+      black: { id: string; username: string; rating?: number; key?: string };
       timeControl?: string;
       rated?: boolean;
     };
@@ -43,7 +68,7 @@ export function buildGameServer() {
     const baseTimeSeconds = (parseInt(baseStr, 10) || 5) * 60;
     const incrementSeconds = parseInt(incStr, 10) || 0;
 
-    roomManager.getOrCreateRoom({
+    const room = roomManager.getOrCreateRoom({
       gameId: body.gameId,
       white: {
         id: body.white.id,
@@ -60,6 +85,8 @@ export function buildGameServer() {
       rated: body.rated ?? true,
       timeControl: tc,
     });
+    for (const p of [body.white, body.black]) if (p.key) room?.claimGuest(p.id, p.key);
+    room?.expectPlayers();
 
     return reply.send({ success: true, gameId: body.gameId });
   });
@@ -69,7 +96,7 @@ export function buildGameServer() {
     let room = roomManager.getRoom(gameId);
     if (!room) {
       for (const r of roomManager.getAllRawRooms()) {
-        if (r.gameId === gameId || r.gameId.includes(gameId) || gameId.includes(r.gameId)) {
+        if (r.gameId === gameId) {
           room = r;
           break;
         }
@@ -86,22 +113,26 @@ export function buildGameServer() {
   });
 
   const handleWs = (socket: WebSocket, req: any) => {
-    let activeGameId: string | null = null;
+    // a leader tab can carry more than one game on one connection
+    const joined = new Set<string>();
+    const joinedRoom = (gameId: string) => (joined.has(gameId) ? roomManager.getRoom(gameId) : null);
     const parsedUrl = new URL(req.url || '', 'http://localhost');
-    const authenticatedUserId =
-      (req.query as any)?.userId ||
-      parsedUrl.searchParams.get('userId') ||
-      `guest_${Math.random().toString(36).substring(2, 8)}`;
-    const authenticatedUsername =
-      (req.query as any)?.username ||
-      parsedUrl.searchParams.get('username') ||
-      (authenticatedUserId.startsWith('guest_') ? 'Guest' : 'Player');
-    const userRatingParam =
-      parseInt((req.query as any)?.rating || parsedUrl.searchParams.get('rating') || '0', 10) || 0;
+    // Never trust an id from the URL unless it is a guest id. Accounts must prove it with their token.
+    const claimedId = parsedUrl.searchParams.get('userId') || '';
+    const claimedName = parsedUrl.searchParams.get('username') || '';
+    let authenticatedUserId = claimedId.startsWith('guest_') ? claimedId.slice(0, 60) : `guest_${randomUUID().slice(0, 12)}`;
+    let authenticatedUsername = claimedName.startsWith('Guest') ? claimedName.slice(0, 30) : 'Guest';
+    const offered = String(req.headers['sec-websocket-protocol'] || '').split(',').map((p) => p.trim());
+    const credential = (prefix: string) => offered.find((p) => p.startsWith(prefix))?.slice(prefix.length) || '';
+    const guestKey = credential('g.');
+    const identified = verifyToken(credential('t.')).then((user) => {
+      if (user) { authenticatedUserId = user.id; authenticatedUsername = user.username; }
+    });
+    let queue: Promise<unknown> = identified;
     let messageCountInWindow = 0;
     let windowStart = Date.now();
 
-    socket.on('message', (rawData) => {
+    const handleMessage = (rawData: { toString(): string }) => {
         const now = Date.now();
         if (now - windowStart > 1000) {
           windowStart = now;
@@ -121,11 +152,7 @@ export function buildGameServer() {
             case 'game:join': {
               const parse = GameJoinSchema.safeParse(msg.payload);
               if (!parse.success) return;
-              const { gameId, preferredColor, timeControl } = parse.data;
-              const joinRating = (parse.data as any).rating || userRatingParam || 200;
-
-              activeGameId = gameId;
-
+              const { gameId } = parse.data;
               // 1. If game has already completed, immediately notify client and close
               if (roomManager.isCompleted(gameId)) {
                 const info = roomManager.getCompletedInfo(gameId);
@@ -144,180 +171,40 @@ export function buildGameServer() {
                 return;
               }
 
-              let room = roomManager.getRoom(gameId);
-              if (!room) {
-                const firstPlayerIsBlack = preferredColor === 'black';
-                const tc = timeControl || '5+0';
-                const [baseStr, incStr] = tc.split('+');
-                const baseTimeSeconds = (parseInt(baseStr, 10) || 5) * 60;
-                const incrementSeconds = parseInt(incStr, 10) || 0;
-
-                room = roomManager.getOrCreateRoom({
-                  gameId,
-                  white: firstPlayerIsBlack
-                    ? { id: '', username: 'Waiting...', rating: 200 }
-                    : { id: authenticatedUserId, username: authenticatedUsername, rating: joinRating },
-                  black: firstPlayerIsBlack
-                    ? { id: authenticatedUserId, username: authenticatedUsername, rating: joinRating }
-                    : { id: '', username: 'Waiting...', rating: 200 },
-                  baseTimeSeconds,
-                  incrementSeconds,
-                  rated: true,
-                  timeControl: tc,
-                });
-
-                if (!room) {
-                  socket.send(
-                    JSON.stringify({
-                      type: 'game:over',
-                      payload: {
-                        gameId,
-                        result: '1/2-1/2',
-                        termination: 'abandoned',
-                        completed: true,
-                      },
-                    })
-                  );
-                  socket.close(1000, 'GAME_ALREADY_COMPLETED');
-                  return;
-                }
-              } else {
-                if (room.getStatus() !== 'active') {
-                  socket.send(
-                    JSON.stringify({
-                      type: 'game:over',
-                      payload: {
-                        gameId,
-                        result: '1/2-1/2',
-                        termination: 'abandoned',
-                        completed: true,
-                      },
-                    })
-                  );
-                  socket.close(1000, 'GAME_OVER');
-                  return;
-                }
-
-                // If both players are seated: seats are permanently locked
-                if (room.isBothSeated()) {
-                  const isWhite =
-                    room.white.id === authenticatedUserId ||
-                    (authenticatedUsername && room.white.username && authenticatedUsername.toLowerCase() === room.white.username.toLowerCase());
-                  const isBlack =
-                    room.black.id === authenticatedUserId ||
-                    (authenticatedUsername && room.black.username && authenticatedUsername.toLowerCase() === room.black.username.toLowerCase());
-
-                  // An outsider / third party has connected with the game link
-                  if (!isWhite && !isBlack) {
-                    // Only void if both players had previously connected and one left/disconnected!
-                    if (room.bothEverConnected() && (!room.isWhiteConnected() || !room.isBlackConnected())) {
-                      room.finishGame('*', 'aborted');
-                      roomManager.markCompleted(gameId, '*', 'aborted');
-                      socket.send(
-                        JSON.stringify({
-                          type: 'game:over',
-                          payload: {
-                            gameId,
-                            result: '*',
-                            termination: 'aborted',
-                            message: 'Game voided due to player disconnect and unauthorized entry.',
-                            completed: true,
-                          },
-                        })
-                      );
-                      socket.close(1000, 'GAME_VOIDED');
-                      return;
-                    }
-                    // Both players are connected (or game just created): third party spectates only
-                  }
-                } else {
-                  // Only one player seated so far (waiting for opponent)
-                  const hasWhite = !!room.white.id && room.white.id !== 'Waiting...' && room.white.id !== '';
-                  const hasBlack = !!room.black.id && room.black.id !== 'Waiting...' && room.black.id !== '' && room.black.id !== 'opponent_placeholder';
-                  const creatorConnected = (hasWhite && room.isWhiteConnected()) || (hasBlack && room.isBlackConnected());
-                  const isCreatorRejoining = room.white.id === authenticatedUserId || room.black.id === authenticatedUserId;
-
-                  if (!creatorConnected && !isCreatorRejoining) {
-                    room.abortAbandonedRoom();
-                    roomManager.markCompleted(gameId, '1/2-1/2', 'abandoned');
-                    socket.send(
-                      JSON.stringify({
-                        type: 'game:over',
-                        payload: {
-                          gameId,
-                          result: '1/2-1/2',
-                          termination: 'abandoned',
-                          completed: true,
-                        },
-                      })
-                    );
-                    socket.close(1000, 'GAME_ABANDONED');
-                    return;
-                  }
-
-                  const isAlreadyWhite = room.white.id === authenticatedUserId;
-                  const isAlreadyBlack = room.black.id === authenticatedUserId;
-
-                  if (isAlreadyWhite && room.white.rating <= 200 && joinRating > 200) {
-                    room.white.rating = joinRating;
-                  }
-                  if (isAlreadyBlack && room.black.rating <= 200 && joinRating > 200) {
-                    room.black.rating = joinRating;
-                  }
-
-                  if (!isAlreadyWhite && !isAlreadyBlack) {
-                    const isWhiteEmpty = !room.white.id || room.white.id === 'Waiting...' || room.white.id === '';
-                    const isBlackEmpty = !room.black.id || room.black.id === 'Waiting...' || room.black.id === '' || room.black.id === 'opponent_placeholder';
-
-                    if (preferredColor === 'white' && isWhiteEmpty) {
-                      room.setWhitePlayer({
-                        id: authenticatedUserId,
-                        username: authenticatedUsername,
-                        rating: joinRating,
-                      });
-                    } else if (preferredColor === 'black' && isBlackEmpty) {
-                      room.setBlackPlayer({
-                        id: authenticatedUserId,
-                        username: authenticatedUsername,
-                        rating: joinRating,
-                      });
-                    } else if (isWhiteEmpty) {
-                      room.setWhitePlayer({
-                        id: authenticatedUserId,
-                        username: authenticatedUsername,
-                        rating: joinRating,
-                      });
-                    } else if (isBlackEmpty) {
-                      room.setBlackPlayer({
-                        id: authenticatedUserId,
-                        username: authenticatedUsername,
-                        rating: joinRating,
-                      });
-                    }
-                  }
-                }
+              // rooms are only made by matchmaking and challenges, never by a client naming one
+              const room = roomManager.getRoom(gameId);
+              if (!room || room.getStatus() !== 'active') {
+                socket.send(JSON.stringify({ type: 'game:over', payload: { gameId, result: '*', termination: 'aborted', completed: true } }));
+                socket.close(1000, 'GAME_NOT_FOUND');
+                return;
               }
 
-              room.addSocket(socket, authenticatedUserId, authenticatedUsername);
+              // a guest seat belongs to whoever first used it, proven by a secret only they hold
+              if (authenticatedUserId.startsWith('guest_') && !room.claimGuest(authenticatedUserId, guestKey)) {
+                authenticatedUserId = `guest_${randomUUID().slice(0, 12)}`;
+              }
+              if (joined.size >= 5 && !joined.has(gameId)) return;
+              if (!room.addSocket(socket, authenticatedUserId)) socket.close(1013, 'ROOM_FULL');
+              else joined.add(gameId);
               break;
             }
 
             case 'game:move': {
               const parse = MoveSubmissionSchema.safeParse(msg.payload);
-              if (!parse.success || !activeGameId) return;
+              if (!parse.success) return;
 
-              const room = roomManager.getRoom(activeGameId);
+              const room = joinedRoom(parse.data.gameId);
               if (room) {
-                room.applyMove(authenticatedUserId, parse.data, socket, authenticatedUsername);
+                room.applyMove(authenticatedUserId, parse.data, socket);
               }
               break;
             }
 
             case 'game:draw_action': {
               const parse = DrawActionSchema.safeParse(msg.payload);
-              if (!parse.success || !activeGameId) return;
+              if (!parse.success) return;
 
-              const room = roomManager.getRoom(activeGameId);
+              const room = joinedRoom(parse.data.gameId);
               if (room) {
                 room.handleDrawAction(authenticatedUserId, parse.data.action);
               }
@@ -326,9 +213,9 @@ export function buildGameServer() {
 
             case 'game:resign': {
               const parse = ResignSchema.safeParse(msg.payload);
-              if (!parse.success || !activeGameId) return;
+              if (!parse.success) return;
 
-              const room = roomManager.getRoom(activeGameId);
+              const room = joinedRoom(parse.data.gameId);
               if (room) {
                 room.handleResign(authenticatedUserId);
               }
@@ -343,16 +230,13 @@ export function buildGameServer() {
         } catch {
           // Drop invalid frames safely
         }
-      });
+      };
+      // handle frames in order, after the identity check has finished
+      socket.on('message', (rawData) => { queue = queue.then(() => handleMessage(rawData)); });
 
-      socket.on('close', () => {
-        if (activeGameId) {
-          const room = roomManager.getRoom(activeGameId);
-          if (room) {
-            room.removeSocket(socket, authenticatedUserId, authenticatedUsername);
-          }
-        }
-      });
+      socket.on('close', () => { queue = queue.then(() => {
+        for (const gameId of joined) roomManager.getRoom(gameId)?.removeSocket(socket);
+      }); });
   };
 
   app.register(async (wsScope) => {

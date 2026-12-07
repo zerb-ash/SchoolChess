@@ -5,12 +5,12 @@ import { ClassBadge } from './ClassBadge';
 
 export const CoachBubble: React.FC<{ move: ReviewMove | null; onShowBest: () => void; showingBest: boolean; mine?: boolean; mateWinner?: string | null }> = ({ move, onShowBest, showingBest, mine = true, mateWinner }) => {
   if (!move) {
-    return <div className="rounded-xl bg-wood-950/70 border border-wood-800 p-4 text-sm text-parchment-400">Starting position. Use the arrows or ← → keys to step through the game.</div>;
+    return <div className="h-40 shrink-0 rounded-xl bg-wood-950/70 border border-wood-800 p-3 text-sm text-parchment-400">Starting position. Use the arrows or ← → keys to step through the game.</div>;
   }
   const m = CLASS_META[move.cls];
   const worse = !['brilliant', 'great', 'best', 'book'].includes(move.cls);
   return (
-    <div className="rounded-xl bg-wood-950/70 border p-4 flex flex-col gap-2" style={{ borderColor: m.color + '88' }}>
+    <div className="h-40 shrink-0 overflow-y-auto no-scrollbar rounded-xl bg-wood-950/70 border p-3 flex flex-col gap-2" style={{ borderColor: m.color + '88' }}>
       <div className="flex items-center gap-2">
         <ClassBadge cls={move.cls} size={24} />
         {!mine && <span className="text-[10px] uppercase tracking-wider font-mono px-1.5 py-0.5 rounded bg-wood-800 text-parchment-300">Opponent</span>}

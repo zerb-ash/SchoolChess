@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Crown, ArrowRight, AlertCircle, Lock, User } from 'lucide-react';
 import { useAuth } from '../../lib/useAuth';
 
@@ -22,6 +22,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
 
   const { login, register, error: authError } = useAuth();
+
+  useEffect(() => { if (isOpen) setMode(defaultMode); }, [isOpen, defaultMode]);
 
   if (!isOpen) return null;
 
@@ -68,12 +70,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const displayedError = localError || authError;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
       <div
-        className="relative w-full max-w-md rounded-2xl bg-wood-900 border border-brass-500/30 p-6 sm:p-8 shadow-2xl shadow-black/80 text-parchment-100"
-        style={{
-          backgroundImage: 'radial-gradient(circle at top, rgba(197, 168, 88, 0.08) 0%, transparent 70%)',
-        }}
+        className="relative w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-wood-900 border border-wood-700 p-6 sm:p-8 shadow-2xl shadow-black/80 text-parchment-100"
       >
         <button
           onClick={onClose}
@@ -90,14 +89,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <h2 className="text-2xl font-serif tracking-wide text-parchment-100">
             {mode === 'register' ? 'Create Account' : 'Sign In'}
           </h2>
-          <p className="text-xs text-parchment-400 mt-1 max-w-xs">
+          <p className="text-xs text-parchment-400 mt-1 max-w-xs h-8">
             {mode === 'register'
               ? 'Choose a username and password to start playing rated games.'
               : 'Enter your credentials to continue your games.'}
           </p>
         </div>
 
-        <div className="flex rounded-lg bg-wood-950 p-1 mb-6 border border-wood-800">
+        <div className="flex rounded-lg bg-wood-950 p-1 mb-3 border border-wood-800">
           <button
             type="button"
             onClick={() => {
@@ -128,12 +127,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </button>
         </div>
 
-        {displayedError && (
-          <div className="mb-4 p-3 rounded-lg bg-salon-crimson/20 border border-salon-crimson/40 text-red-200 text-xs flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 flex-shrink-0" />
-            <span>{displayedError}</span>
-          </div>
-        )}
+        {/* reserved space: errors never resize the dialog */}
+        <div className="h-14 mb-2" aria-live="polite">
+          {displayedError && (
+            <div className="h-full px-3 rounded-lg bg-salon-crimson/20 border border-salon-crimson/40 text-red-200 text-xs flex items-center gap-2 overflow-hidden">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <span>{displayedError}</span>
+            </div>
+          )}
+        </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div>
@@ -180,11 +182,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-3 rounded-xl bg-gradient-to-r from-brass-600 to-brass-500 hover:from-brass-500 hover:to-brass-400 text-wood-950 font-bold text-sm tracking-wide shadow-lg shadow-brass-700/20 transition-all hover:scale-[1.01] active:scale-[0.99] disabled:opacity-60 flex items-center justify-center gap-2 cursor-pointer"
+              className="btn-primary w-full !min-h-[44px]"
             >
               <span>{submitting ? 'Please wait...' : mode === 'register' ? 'Create Account' : 'Sign In'}</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
+                          </button>
           </div>
         </form>
       </div>

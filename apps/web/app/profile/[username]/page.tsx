@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import { authHeaders } from '../../../lib/authHeaders';
+import React, { useState, useEffect, useLayoutEffect } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useAuth } from '../../../lib/useAuth';
@@ -25,6 +26,9 @@ import { MiniBoard } from '../../../components/board/MiniBoard';
 import { BulletIcon, BlitzIcon, RapidIcon, ClassicalIcon } from '../../../components/icons/ChessModeIcons';
 import { OwnerBadge, isOwner } from '../../../components/ui/OwnerBadge';
 import { Chess } from 'chess.js';
+import { useProgress } from '../../../lib/progress';
+import { ProfileSkeleton } from '../../../components/ui/Skeleton';
+import { BadgeCarousel } from '../../../components/achievements/Badges';
 import { hasSufficientMaterialToMate } from '@schoolchess/chess-core';
 
 interface UserProfileData {
@@ -32,6 +36,7 @@ interface UserProfileData {
   username: string;
   bio: string;
   avatarUrl: string;
+  bannerUrl?: string;
   views: number;
   createdAt: string;
   lastSeenAt: string;
@@ -247,6 +252,9 @@ function getSpeedBadge(timeControl: string, category?: string) {
 
 import { getApiBaseUrl } from '../../../lib/config';
 
+// profiles already seen this visit: shown at once, then refreshed quietly
+const seenProfiles = new Map<string, any>();
+
 const API_BASE = getApiBaseUrl();
 
 function formatRelativeTime(dateStr: string): string {
@@ -274,6 +282,7 @@ function formatDate(dateStr: string): string {
 }
 
 export default function UserProfilePage() {
+  const progress = useProgress();
   const params = useParams();
   const rawUsername = params.username as string;
   const username = decodeURIComponent(rawUsername).replace(/^@/, '');
@@ -297,14 +306,31 @@ export default function UserProfilePage() {
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editBio, setEditBio] = useState('');
   const [editAvatarUrl, setEditAvatarUrl] = useState('');
+  const [editBannerUrl, setEditBannerUrl] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
 
   const isOwnProfile =
     currentUser && currentUser.username.toLowerCase() === username.toLowerCase();
 
+  const show = (data: any) => {
+    setProfile(data.user);
+    setRatings(data.ratings || { rapid: 200, blitz: 200, bullet: 200 });
+    setGames(data.games || []);
+    setReviewStats(data.reviewStats || null);
+    setEditBio(data.user.bio || '');
+    setEditAvatarUrl(data.user.avatarUrl || '');
+    setEditBannerUrl(data.user.bannerUrl || '');
+    setNotFound(false);
+    setLoading(false);
+  };
+
+  useLayoutEffect(() => {
+    const known = seenProfiles.get(username);
+    if (known) show(known); else setLoading(true);
+  }, [username]);
+
   useEffect(() => {
     let isMounted = true;
-    setLoading(true);
 
     fetch(`${API_BASE}/api/v1/users/${username}`)
       .then((res) => {
@@ -313,13 +339,8 @@ export default function UserProfilePage() {
       })
       .then((data) => {
         if (!isMounted) return;
-        setProfile(data.user);
-        setRatings(data.ratings || { rapid: 200, blitz: 200, bullet: 200 });
-        setGames(data.games || []);
-        setReviewStats(data.reviewStats || null);
-        setEditBio(data.user.bio || '');
-        setEditAvatarUrl(data.user.avatarUrl || '');
-        setLoading(false);
+        seenProfiles.set(username, data);
+        show(data);
 
         // Record profile view only if visitor is not viewing own profile and hasn't viewed in this session
         const isOwn = currentUser && currentUser.username.toLowerCase() === username.toLowerCase();
@@ -333,7 +354,7 @@ export default function UserProfilePage() {
         }
       })
       .catch(() => {
-        if (isMounted) {
+        if (isMounted && !seenProfiles.has(username)) {
           setNotFound(true);
           setLoading(false);
         }
@@ -351,15 +372,17 @@ export default function UserProfilePage() {
     try {
       const res = await fetch(`${API_BASE}/api/v1/users/${username}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({
           bio: editBio,
           avatarUrl: editAvatarUrl,
+          bannerUrl: editBannerUrl,
         }),
       });
 
       if (res.ok) {
-        setProfile((prev) => (prev ? { ...prev, bio: editBio, avatarUrl: editAvatarUrl } : null));
+        seenProfiles.delete(username);
+        setProfile((prev) => (prev ? { ...prev, bio: editBio, avatarUrl: editAvatarUrl, bannerUrl: editBannerUrl } : null));
         if (isOwnProfile) {
           updateUser({ bio: editBio, avatarUrl: editAvatarUrl });
           await refreshUser();
@@ -373,13 +396,7 @@ export default function UserProfilePage() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="max-w-4xl mx-auto px-4 py-16 text-center text-xs text-parchment-400">
-        Loading player profile...
-      </div>
-    );
-  }
+  if (loading) return <ProfileSkeleton />;
 
   if (notFound || !profile) {
     return (
@@ -394,12 +411,16 @@ export default function UserProfilePage() {
   const isOnline = formatRelativeTime(profile.lastSeenAt) === 'Online now';
 
   return (
-    <div className="w-full max-w-4xl mx-auto px-4 py-8 flex flex-col gap-6">
+    <div className="page !max-w-4xl">
       {/* Header Profile Card */}
-      <div className="w-full bg-wood-900 border border-wood-800 rounded-2xl p-6 shadow-xl flex flex-col sm:flex-row items-center sm:items-start gap-6">
+      <div className="card w-full p-4 sm:p-6 !pt-24 sm:!pt-28 flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-6 relative overflow-hidden">
+        <div className="absolute inset-x-0 top-0 h-36 sm:h-44 bg-mint-600/30 border-b border-brass-500/40">
+          <img src="/art/hero.webp" alt="" aria-hidden className="absolute inset-0 w-full h-full object-cover object-[60%_30%]" />
+          {profile.bannerUrl && <img key={profile.bannerUrl} src={profile.bannerUrl} alt="" className="relative w-full h-full object-cover" onError={e => { e.currentTarget.style.display = 'none'; }} />}
+        </div>
         {/* Avatar */}
         <div className="relative group">
-          <div className="w-24 h-24 rounded-2xl overflow-hidden bg-wood-950 border-2 border-brass-500/40 shadow-inner flex items-center justify-center">
+          <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden bg-wood-950 border-2 border-brass-500/40 shadow-inner flex items-center justify-center">
             {profile.avatarUrl ? (
               <img src={profile.avatarUrl} alt={profile.username} className="w-full h-full object-cover" />
             ) : (
@@ -414,7 +435,7 @@ export default function UserProfilePage() {
         </div>
 
         {/* Profile Details */}
-        <div className="flex-1 flex flex-col gap-2 text-center sm:text-left">
+        <div className="relative flex-1 min-w-0 flex flex-col gap-2 text-center sm:text-left sm:pt-[5.5rem]">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <h1 className="text-xl sm:text-2xl font-bold font-serif text-parchment-100 tracking-wide">
@@ -455,12 +476,17 @@ export default function UserProfilePage() {
               <Radio className={`w-3.5 h-3.5 ${isOnline ? 'text-emerald-400' : 'text-parchment-500'}`} />
               {formatRelativeTime(profile.lastSeenAt)}
             </span>
+            {isOwnProfile && (
+              <span className="flex items-center gap-1 text-brass-300 font-bold" title={`Best: ${progress.best} days`}>
+                <Flame className="w-3.5 h-3.5" />{progress.streak} day sign-in streak
+              </span>
+            )}
           </div>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-wood-800 gap-2">
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-wood-900 border border-wood-800">
         {[
           { id: 'overview', label: 'Overview' },
           { id: 'games', label: `Games (${games.length})` },
@@ -471,10 +497,8 @@ export default function UserProfilePage() {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id as any)}
-              className={`py-3 px-5 font-serif font-bold text-xs uppercase tracking-wider border-b-2 transition-all cursor-pointer ${
-                isActive
-                  ? 'border-brass-400 text-brass-400'
-                  : 'border-transparent text-parchment-400 hover:text-parchment-200'
+              className={`min-h-[40px] rounded-xl text-sm font-bold transition cursor-pointer ${
+                isActive ? 'bg-wood-700 text-parchment-50' : 'text-parchment-500 hover:text-parchment-200'
               }`}
             >
               {tab.label}
@@ -487,55 +511,17 @@ export default function UserProfilePage() {
       {activeTab === 'overview' && (
         <div className="w-full flex flex-col gap-6">
           {/* Rating Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="bg-wood-900 border border-wood-800 rounded-2xl p-4 shadow-xl flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-wood-950 border border-wood-800 flex items-center justify-center">
-                  <RapidIcon className="w-6 h-6" />
-                </div>
-                <div>
-                  <span className="text-[11px] font-serif uppercase tracking-wider text-parchment-400 block font-bold">
-                    Rapid
-                  </span>
-                  <span className="text-xl font-mono font-bold text-parchment-100">
-                    {ratings.rapid}
-                  </span>
-                </div>
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
+            {([['Bullet', BulletIcon, ratings.bullet], ['Blitz', BlitzIcon, ratings.blitz], ['Rapid', RapidIcon, ratings.rapid]] as const).map(([label, Icon, value]) => (
+              <div key={label} className="card p-3 sm:p-5 flex flex-col items-center gap-1">
+                <Icon className="w-6 h-6" />
+                <span className="text-2xl sm:text-3xl font-mono font-extrabold">{value}</span>
+                <span className="text-xs text-parchment-500">{label}</span>
               </div>
-            </div>
-
-            <div className="bg-wood-900 border border-wood-800 rounded-2xl p-4 shadow-xl flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-wood-950 border border-wood-800 flex items-center justify-center">
-                  <BlitzIcon className="w-6 h-6" />
-                </div>
-                <div>
-                  <span className="text-[11px] font-serif uppercase tracking-wider text-parchment-400 block font-bold">
-                    Blitz
-                  </span>
-                  <span className="text-xl font-mono font-bold text-parchment-100">
-                    {ratings.blitz}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-wood-900 border border-wood-800 rounded-2xl p-4 shadow-xl flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-wood-950 border border-wood-800 flex items-center justify-center">
-                  <BulletIcon className="w-6 h-6" />
-                </div>
-                <div>
-                  <span className="text-[11px] font-serif uppercase tracking-wider text-parchment-400 block font-bold">
-                    Bullet
-                  </span>
-                  <span className="text-xl font-mono font-bold text-parchment-100">
-                    {ratings.bullet}
-                  </span>
-                </div>
-              </div>
-            </div>
+            ))}
           </div>
+
+          <BadgeCarousel key={profile.username} username={isOwnProfile ? undefined : profile.username} />
 
           {/* Game History */}
           <div className="bg-gradient-to-br from-wood-900 to-wood-950 border border-wood-800 rounded-2xl p-5 shadow-xl flex flex-col gap-4">
@@ -717,7 +703,7 @@ export default function UserProfilePage() {
         const currentGames = games.slice((gamesPage - 1) * 10, gamesPage * 10);
 
         return (
-          <div className="bg-wood-900 border border-wood-800 rounded-2xl p-5 shadow-xl flex flex-col gap-5 animate-fadeIn">
+          <div className="bg-wood-900 border border-wood-800 rounded-2xl p-5 shadow-xl flex flex-col gap-5">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-serif font-bold uppercase tracking-wider text-parchment-300 flex items-center gap-2">
                 <Swords className="w-4 h-4 text-brass-400" />
@@ -973,7 +959,7 @@ export default function UserProfilePage() {
         const peakRating = Math.max(ratings.rapid, ratings.blitz, ratings.bullet, 200);
 
         return (
-          <div className="flex flex-col gap-6 animate-fadeIn">
+          <div className="flex flex-col gap-6">
             {/* Top Key Metrics */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="bg-gradient-to-br from-wood-900 to-wood-950 border border-wood-800 border-t-2 border-t-brass-500/50 rounded-2xl p-4 shadow-xl flex flex-col gap-1 hover:border-brass-500/40 transition-colors">
@@ -1164,6 +1150,19 @@ export default function UserProfilePage() {
                   placeholder="https://example.com/avatar.jpg"
                   className="w-full px-3 py-2 rounded-xl custom-input text-xs text-parchment-100"
                 />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label className="text-xs font-semibold text-parchment-300">Banner image link</label>
+                <input
+                  type="url"
+                  pattern="https://.*"
+                  value={editBannerUrl}
+                  onChange={(e) => setEditBannerUrl(e.target.value)}
+                  placeholder="https://example.com/banner.jpg"
+                  className="w-full px-3 py-2 rounded-lg custom-input text-xs text-parchment-100"
+                />
+                <span className="text-[11px] text-parchment-500">Wide images work best, around 1200 × 300.</span>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-2">
