@@ -20,6 +20,9 @@ export interface GameRoomOptions {
   onGameOver?: (result: GameResult, termination: GameTermination, winnerId?: string) => void;
 }
 
+/** Most onlookers one game will carry. Players never count against it. */
+export const MAX_SPECTATORS = 10;
+
 export class GameRoom {
   public readonly gameId: string;
   public white: PlayerInfo;
@@ -43,6 +46,9 @@ export class GameRoom {
   private emptyRoomTimeout: NodeJS.Timeout | null = null;
   private playerDisconnectTimeout: NodeJS.Timeout | null = null;
   private arrivalTimeout: NodeJS.Timeout | null = null;
+  private abandonFor: 'w' | 'b' | null = null;
+  private abandonAt: number | null = null; // when the player who is away forfeits
+  private outcome: { result: GameResult; termination: GameTermination } | null = null;
 
   constructor(options: GameRoomOptions) {
     this.gameId = options.gameId;
@@ -132,10 +138,16 @@ export class GameRoom {
 
   /** One player is away from a game in progress: they have a minute before it is forfeited. */
   private armAbandonment(): void {
+    const away = this.status === 'active' && this.moveNumber > 0 && this.whiteConnected !== this.blackConnected;
+    const present: 'w' | 'b' | null = away ? (this.whiteConnected ? 'w' : 'b') : null;
+    // a spectator coming or going must not give an absent player more time
+    if (present && present === this.abandonFor && this.playerDisconnectTimeout) return;
     if (this.playerDisconnectTimeout) clearTimeout(this.playerDisconnectTimeout);
     this.playerDisconnectTimeout = null;
-    if (this.status !== 'active' || this.moveNumber === 0 || this.whiteConnected === this.blackConnected) return;
-    const present = this.whiteConnected ? 'w' : 'b';
+    this.abandonAt = null;
+    this.abandonFor = present;
+    if (!present) return;
+    this.abandonAt = Date.now() + 60_000;
     this.playerDisconnectTimeout = setTimeout(() => {
       if (this.status !== 'active' || this.whiteConnected === this.blackConnected) return;
       if (this.engine.hasSufficientMaterial(present)) {
@@ -153,9 +165,26 @@ export class GameRoom {
     return !!key && (held === undefined || held === key);
   }
 
+  /** Connections that are not one of the two players. */
+  public spectatorCount(): number {
+    let n = 0;
+    for (const id of this.sockets.values()) if (id !== this.white.id && id !== this.black.id) n++;
+    return n;
+  }
+
+  private presence() {
+    return {
+      whiteConnected: this.whiteConnected,
+      blackConnected: this.blackConnected,
+      spectators: this.spectatorCount(),
+      abandonAt: this.abandonAt,
+      serverTimestamp: Date.now(),
+    };
+  }
+
   /** Returns false when the room already has too many onlookers. */
   public addSocket(ws: WebSocket, userId: string): boolean {
-    if (userId !== this.white.id && userId !== this.black.id && this.sockets.size >= 50) return false;
+    if (userId !== this.white.id && userId !== this.black.id && this.spectatorCount() >= MAX_SPECTATORS) return false;
     if (this.emptyRoomTimeout) {
       clearTimeout(this.emptyRoomTimeout);
       this.emptyRoomTimeout = null;
@@ -181,13 +210,7 @@ export class GameRoom {
       payload: this.getStatePayload(),
     });
 
-    this.broadcast({
-      type: 'game:presence',
-      payload: {
-        whiteConnected: this.whiteConnected,
-        blackConnected: this.blackConnected,
-      },
-    });
+    this.broadcast({ type: 'game:presence', payload: this.presence() });
     return true;
   }
 
@@ -198,13 +221,9 @@ export class GameRoom {
     this.whiteConnected = this.whiteConnected && present.has(this.white.id);
     this.blackConnected = this.blackConnected && present.has(this.black.id);
 
-    this.broadcast({
-      type: 'game:presence',
-      payload: {
-        whiteConnected: this.whiteConnected,
-        blackConnected: this.blackConnected,
-      },
-    });
+    // armed first so the broadcast carries the new deadline
+    this.armAbandonment();
+    this.broadcast({ type: 'game:presence', payload: this.presence() });
 
     // Case 2: Game is active with 0 moves made and either player disconnects
     if (this.isBothSeated() && this.moveNumber === 0 && this.status === 'active') {
@@ -219,8 +238,6 @@ export class GameRoom {
     }
 
     // If both leave a game in progress the clock decides; calling it a draw would let a losing player escape.
-
-    this.armAbandonment();
   }
 
   public applyMove(userId: string, submission: MoveSubmission, clientWs: WebSocket): void {
@@ -367,6 +384,8 @@ export class GameRoom {
       termination = 'aborted';
       winnerId = undefined;
     }
+    this.outcome = { result, termination };
+    this.abandonAt = null;
     this.status = termination === 'aborted' || (termination === 'abandoned' && this.moveNumber === 0) ? 'aborted' : 'completed';
     this.clock.stop();
     if (this.arrivalTimeout) clearTimeout(this.arrivalTimeout);
@@ -450,7 +469,35 @@ export class GameRoom {
       blackClockMs: clockSnap.blackMs,
       status: this.status,
       history: this.engine.getMoveHistory(),
+      spectators: this.spectatorCount(),
+      whiteConnected: this.whiteConnected,
+      blackConnected: this.blackConnected,
+      abandonAt: this.abandonAt,
       serverTimestamp: Date.now(),
+    };
+  }
+
+  /** What the public Watch page needs, without anything private. */
+  public getLiveSummary() {
+    const s = this.getStatePayload();
+    return {
+      gameId: s.gameId,
+      white: { username: s.white.username, rating: s.white.rating },
+      black: { username: s.black.username, rating: s.black.rating },
+      timeControl: s.timeControl,
+      rated: s.rated,
+      fen: s.fen,
+      turn: s.turn,
+      moveNumber: s.moveNumber,
+      whiteClockMs: s.whiteClockMs,
+      blackClockMs: s.blackClockMs,
+      spectators: s.spectators,
+      whiteConnected: s.whiteConnected,
+      blackConnected: s.blackConnected,
+      status: this.status,
+      result: this.outcome?.result ?? null,
+      termination: this.outcome?.termination ?? null,
+      serverTimestamp: s.serverTimestamp,
     };
   }
 
@@ -496,6 +543,7 @@ export class GameRoom {
       this.playerDisconnectTimeout = null;
     }
     this.clock.stop();
+    this.abandonAt = null;
     this.sockets.clear();
   }
 }

@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Home, Play, Swords, Trophy, Settings, LogOut, UserPlus, LogIn, Bot, User, Search, ShieldAlert, Menu, Puzzle, GraduationCap, Flame, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Home, Play, Swords, Trophy, Settings, LogOut, UserPlus, LogIn, Bot, User, Search, ShieldAlert, Menu, Puzzle, GraduationCap, Flame, PanelLeftClose, PanelLeftOpen, Eye } from 'lucide-react';
 import { useAppSettings } from '../../lib/useSettings';
 import { useAuth } from '../../lib/useAuth';
 import { usePresence } from '../../lib/usePresence';
@@ -53,6 +53,7 @@ export const Navbar: React.FC = () => {
   const links: { href: string; label: string; icon: typeof Home; only?: string }[] = [
     { href: '/', label: 'Home', icon: Home },
     { href: '/play', label: 'Play', icon: Play },
+    { href: '/watch', label: 'Watch', icon: Eye },
     { href: '/play/computer', label: 'Bots', icon: Bot },
     { href: '/puzzles', label: 'Puzzles', icon: Puzzle },
     { href: '/learn', label: 'Learn', icon: GraduationCap },
@@ -64,7 +65,7 @@ export const Navbar: React.FC = () => {
     { href: '/settings', label: 'Settings', icon: Settings },
     ...(user?.username?.toLowerCase() === 'admin' || loading ? [{ href: '/admin', label: 'Admin', icon: ShieldAlert, only: user ? '' : 'admin-link' }] : []),
   ];
-  const tabs = [links[0], links[1], links[3], links[4]];
+  const tabs = ['/', '/play', '/puzzles', '/learn'].map(h => links.find(l => l.href === h)!);
   const isActive = (href: string) => decodeURIComponent(pathname) === href;
 
   const openAuth = (mode: 'login' | 'register') => {

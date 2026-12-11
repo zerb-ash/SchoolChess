@@ -410,6 +410,22 @@ export default function UserProfilePage() {
 
   const isOnline = formatRelativeTime(profile.lastSeenAt) === 'Online now';
 
+  // Wins between the signed-in viewer and this player (draws are not counted); hidden until they have met.
+  const h2h = (() => {
+    if (!currentUser || isOwnProfile) return null;
+    let me = 0, them = 0;
+    for (const g of games) {
+      const mine = g.whiteUserId === currentUser.id ? 'w' : g.blackUserId === currentUser.id ? 'b' : null;
+      const theirs = g.whiteUserId === profile.id ? 'w' : g.blackUserId === profile.id ? 'b' : null;
+      if (!mine || !theirs || mine === theirs) continue;
+      if (g.result === '1-0') (mine === 'w' ? me++ : them++);
+      else if (g.result === '0-1') (mine === 'b' ? me++ : them++);
+    }
+    if (me + them === 0) return null;
+    const meFirst = me >= them;
+    return { meFirst, first: meFirst ? me : them, second: meFirst ? them : me };
+  })();
+
   return (
     <div className="page !max-w-4xl">
       {/* Header Profile Card */}
@@ -436,7 +452,7 @@ export default function UserProfilePage() {
 
         {/* Profile Details */}
         <div className="relative flex-1 min-w-0 flex flex-col gap-2 text-center sm:text-left sm:pt-[5.5rem]">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 sm:min-h-[34px]">
             <div className="flex items-center gap-2.5">
               <h1 className="text-xl sm:text-2xl font-bold font-serif text-parchment-100 tracking-wide">
                 {profile.username}
@@ -444,6 +460,15 @@ export default function UserProfilePage() {
               {isOwner(profile.username) && <OwnerBadge size="md" />}
             </div>
 
+            {h2h && (
+              <div title={`Your games against ${profile.username}`} className="h-[34px] px-3 rounded-xl border border-wood-700 bg-wood-950 shadow-sm flex items-center gap-2 text-xs font-semibold text-parchment-400">
+                <span>{h2h.meFirst ? 'You' : profile.username}</span>
+                <span className={`font-mono font-extrabold text-sm leading-none px-1.5 py-1 rounded-md min-w-[24px] text-center ${h2h.first > h2h.second ? 'bg-mint-500 text-white' : 'text-parchment-300'}`}>{h2h.first}</span>
+                <span className="text-parchment-500">–</span>
+                <span className={`font-mono font-extrabold text-sm leading-none px-1.5 py-1 rounded-md min-w-[24px] text-center ${h2h.second > h2h.first ? 'bg-mint-500 text-white' : 'text-parchment-300'}`}>{h2h.second}</span>
+                <span>{h2h.meFirst ? profile.username : 'You'}</span>
+              </div>
+            )}
             {isOwnProfile && (
               <button
                 onClick={() => setEditModalOpen(true)}

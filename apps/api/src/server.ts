@@ -80,6 +80,31 @@ export function buildServer(userRepo?: IUserRepository) {
     return { status: 'ok', uptime: process.uptime() };
   });
 
+  // Public: games being played right now, for the Watch page. One short-lived copy serves everyone.
+  let liveCache: { at: number; body: { games: unknown[] } } | null = null;
+  app.get('/api/v1/live', async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (liveCache && Date.now() - liveCache.at < 1000) return liveCache.body;
+    let games: any[] = [];
+    try {
+      const gsRes = await fetch('http://127.0.0.1:4001/internal/live', { signal: AbortSignal.timeout(2000) });
+      if (gsRes.ok) games = ((await gsRes.json()) as { games?: any[] }).games || [];
+    } catch {
+      // game server offline: nobody is watching anything
+    }
+    const out = [];
+    for (const g of games) {
+      const [w, b] = await Promise.all([repo.findByUsername(g.white.username), repo.findByUsername(g.black.username)]);
+      out.push({
+        ...g,
+        white: { ...g.white, avatarUrl: w?.avatarUrl || null },
+        black: { ...g.black, avatarUrl: b?.avatarUrl || null },
+      });
+    }
+    liveCache = { at: Date.now(), body: { games: out } };
+    return liveCache.body;
+  });
+
   app.get('/api/v1/leaderboards', async (req) => {
     const query = req.query as { system?: string; category?: string };
     const system = query.system || 'fide';

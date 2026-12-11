@@ -51,6 +51,8 @@ export function buildGameServer() {
     return { rooms: roomManager.getAllRooms() };
   });
 
+  app.get('/internal/live', async () => ({ games: roomManager.getLiveGames() }));
+
   app.post('/internal/rooms/create', async (req, reply) => {
     const body = req.body as {
       gameId: string;

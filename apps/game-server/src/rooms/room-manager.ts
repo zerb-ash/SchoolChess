@@ -79,6 +79,17 @@ export class RoomManager {
     return this.rooms.size;
   }
 
+  /** Games in progress, plus any that ended in the last few seconds so a Watch page can show how they finished. */
+  public getLiveGames() {
+    const list: Array<ReturnType<GameRoom['getLiveSummary']>> = [];
+    for (const room of this.rooms.values()) {
+      if (!room.isBothSeated()) continue;
+      const st = room.getStatus();
+      if (st === 'active' || st === 'completed' || st === 'aborted') list.push(room.getLiveSummary());
+    }
+    return list;
+  }
+
   public getAllRooms(): Array<ReturnType<GameRoom['getStatePayload']>> {
     const list: Array<ReturnType<GameRoom['getStatePayload']>> = [];
     for (const room of this.rooms.values()) {

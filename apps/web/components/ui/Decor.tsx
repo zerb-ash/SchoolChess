@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 
 const ART: Record<string, { piece: string; word: string }> = {
   '/play': { piece: 'knight', word: 'FIGHT' },
+  '/watch': { piece: 'knight', word: 'LIVE' },
   '/puzzles': { piece: 'bishop', word: 'SOLVE' },
   '/learn': { piece: 'rook', word: 'STUDY' },
   '/leaderboards': { piece: 'king', word: 'RANKS' },
