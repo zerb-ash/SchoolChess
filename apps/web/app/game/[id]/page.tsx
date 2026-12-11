@@ -12,6 +12,7 @@ import { useAppSettings } from '../../../lib/useSettings';
 import { useAuth } from '../../../lib/useAuth';
 import { soundSystem } from '../../../lib/audio';
 import { getWsBaseUrl, getApiBaseUrl } from '../../../lib/config';
+import { fetchProfile } from '../../../lib/profileCache';
 import { TabSocketManager } from '@schoolchess/tab-sync';
 import { socketProtocols } from '../../../lib/authHeaders';
 import { Clock, ShieldCheck, Flag, Handshake, Trophy, ArrowUpDown, User, Eye, AlertTriangle, CheckCircle2, XCircle, ArrowRight, Check, X } from 'lucide-react';
@@ -661,8 +662,7 @@ function LiveGameContent() {
       opp.username !== 'Waiting...'
     ) {
       if (!opponentRatings[opp.username]) {
-        fetch(`${API_BASE}/api/v1/users/${opp.username}`)
-          .then((r) => (r.ok ? r.json() : null))
+        fetchProfile(opp.username)
           .then((d) => {
             const avatar = d?.user?.avatarUrl;
             if (avatar) setOpponentAvatars((prev) => ({ ...prev, [opp.username]: avatar }));

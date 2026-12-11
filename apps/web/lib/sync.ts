@@ -1,5 +1,6 @@
 'use client';
 // Keeps training progress on the server so it follows the account and shows on its profile.
+import { fetchProfile } from './profileCache';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { getApiBaseUrl } from './config';
 import { authHeaders } from './authHeaders';
@@ -82,9 +83,8 @@ export const cachedRecord = (username: string) => records.get(username) ?? null;
 /** Another player's accomplishments, from the server. */
 export async function fetchRecord(username: string): Promise<PublicRecord | null> {
   try {
-    const res = await fetch(`${getApiBaseUrl()}/api/v1/users/${encodeURIComponent(username)}`);
-    if (!res.ok) return null;
-    const data = await res.json();
+    const data = await fetchProfile(username);
+    if (!data) return null;
     const empty = { lines: [], drills: [], lineRuns: {}, themes: {}, bands: {}, challenges: {}, solved: 0, vision: 0, best: 0, xp: 0, bot: 0, puzzles: 0 };
     const record = { username: data.user.username, progress: { ...empty, ...data.progress } as unknown as Progress, facts: data.gameFacts ?? [] };
     records.set(username, record);

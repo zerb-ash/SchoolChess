@@ -24,6 +24,7 @@ export interface AuthUser {
 }
 
 import { getApiBaseUrl } from './config';
+import { fetchProfile } from './profileCache';
 
 const API_BASE = getApiBaseUrl();
 export const LOCAL_STORAGE_USER_KEY = 'schoolchess_authenticated_user_v1';
@@ -57,9 +58,8 @@ export function useAuth() {
           let avatarUrl = data.user.avatarUrl || '';
           let bio = data.user.bio || 'No bio';
           try {
-            const pRes = await fetch(`${API_BASE}/api/v1/users/${data.user.username}`);
-            if (pRes.ok) {
-              const pData = await pRes.json();
+            const pData = await fetchProfile(data.user.username);
+            if (pData) {
               if (pData.user?.avatarUrl) avatarUrl = pData.user.avatarUrl;
               if (pData.user?.bio) bio = pData.user.bio;
             }

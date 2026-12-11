@@ -251,6 +251,7 @@ function getSpeedBadge(timeControl: string, category?: string) {
 }
 
 import { getApiBaseUrl } from '../../../lib/config';
+import { fetchProfile, forgetProfile } from '../../../lib/profileCache';
 
 // profiles already seen this visit: shown at once, then refreshed quietly
 const seenProfiles = new Map<string, any>();
@@ -332,12 +333,9 @@ export default function UserProfilePage() {
   useEffect(() => {
     let isMounted = true;
 
-    fetch(`${API_BASE}/api/v1/users/${username}`)
-      .then((res) => {
-        if (!res.ok) throw new Error('Not found');
-        return res.json();
-      })
+    fetchProfile(username)
       .then((data) => {
+        if (!data) throw new Error('Not found');
         if (!isMounted) return;
         seenProfiles.set(username, data);
         show(data);
@@ -381,6 +379,7 @@ export default function UserProfilePage() {
       });
 
       if (res.ok) {
+        forgetProfile(username);
         seenProfiles.delete(username);
         setProfile((prev) => (prev ? { ...prev, bio: editBio, avatarUrl: editAvatarUrl, bannerUrl: editBannerUrl } : null));
         if (isOwnProfile) {

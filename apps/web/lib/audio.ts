@@ -17,12 +17,12 @@ class ChessSoundSystem {
         }
         window.removeEventListener('pointerdown', unlock);
         window.removeEventListener('keydown', unlock);
+        // the four sounds are fetched once the player first touches the page, not on every page view
+        this.preloadAll();
       };
       window.addEventListener('pointerdown', unlock, { passive: true });
       window.addEventListener('keydown', unlock, { passive: true });
 
-      // Start preloading buffers into memory immediately
-      this.preloadAll();
     }
   }
 
