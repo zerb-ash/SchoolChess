@@ -18,6 +18,7 @@ interface LeaderboardEntry {
   winRate: string;
 }
 
+import { PROFILE_CHANGED } from '../../lib/profileCache';
 const API_BASE = getApiBaseUrl();
 const boards: Record<string, LeaderboardEntry[]> = {}; // kept between visits
 
@@ -27,6 +28,13 @@ export default function LeaderboardsPage() {
   const [entries, setEntries] = useState<LeaderboardEntry[]>(() => boards.fide_blitz ?? []);
   const [isLoading, setIsLoading] = useState(true);
   const [showTop50, setShowTop50] = useState(false);
+
+  const [bump, setBump] = useState(0);
+  useEffect(() => {
+    const on = () => setBump((b) => b + 1);
+    window.addEventListener(PROFILE_CHANGED, on);
+    return () => window.removeEventListener(PROFILE_CHANGED, on);
+  }, []);
 
   useEffect(() => {
     const cacheKey = `${activeTab}_${activeCat}`;
@@ -65,7 +73,7 @@ export default function LeaderboardsPage() {
     return () => {
       isMounted = false;
     };
-  }, [activeTab, activeCat]);
+  }, [activeTab, activeCat, bump]);
 
   // Display top 10 by default, or top 50 if toggled
   const displayedEntries = showTop50 ? entries.slice(0, 50) : entries.slice(0, 10);

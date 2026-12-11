@@ -12,7 +12,7 @@ import { useAppSettings } from '../../../lib/useSettings';
 import { useAuth } from '../../../lib/useAuth';
 import { soundSystem } from '../../../lib/audio';
 import { getWsBaseUrl, getApiBaseUrl } from '../../../lib/config';
-import { fetchProfile } from '../../../lib/profileCache';
+import { fetchProfile, PROFILE_CHANGED } from '../../../lib/profileCache';
 import { TabSocketManager } from '@schoolchess/tab-sync';
 import { socketProtocols } from '../../../lib/authHeaders';
 import { Clock, ShieldCheck, Flag, Handshake, Trophy, ArrowUpDown, User, Eye, AlertTriangle, CheckCircle2, XCircle, ArrowRight, Check, X } from 'lucide-react';
@@ -114,6 +114,17 @@ function LiveGameContent() {
   const [gameTimeControl, setGameTimeControl] = useState<string>(searchParams?.get('timeControl') || '5+0');
   const [opponentRatings, setOpponentRatings] = useState<Record<string, number>>({});
   const [opponentAvatars, setOpponentAvatars] = useState<Record<string, string>>({});
+  useEffect(() => {
+    const on = (e: Event) => {
+      const who = (e as CustomEvent<{ username: string }>).detail?.username;
+      if (!who) return;
+      fetchProfile(who).then((d) => {
+        if (d?.user) setOpponentAvatars((prev) => ({ ...prev, [who]: d.user.avatarUrl || '' }));
+      });
+    };
+    window.addEventListener(PROFILE_CHANGED, on);
+    return () => window.removeEventListener(PROFILE_CHANGED, on);
+  }, []);
 
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
   const [premove, setPremove] = useState<{ from: string; to: string; promotion?: 'q' | 'r' | 'b' | 'n' } | null>(null);

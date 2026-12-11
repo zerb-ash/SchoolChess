@@ -2,6 +2,7 @@ import fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import url from 'node:url';
+import crypto from 'node:crypto';
 import { registerAuthRoutes, COOKIE_NAME, extractToken } from './routes/auth.js';
 import { challengesRoutes, getAllActiveChallenges, cancelChallenge } from './routes/challenges.js';
 import { matchmakingRoutes, getAllMatchmakingPlayers, cancelMatchmakingForUser } from './routes/matchmaking.js';
@@ -62,6 +63,33 @@ export function buildServer(userRepo?: IUserRepository) {
   app.register(cors, {
     origin: true,
     credentials: true,
+    // the browser may remember the permission check for a day, so it is not repeated before every request
+    maxAge: 86400,
+  });
+
+  // Live "this profile changed" notices. Everyone with the site open listens on one light connection, so a new
+  // avatar, banner or bio shows up for them straight away instead of when their saved copy runs out.
+  const listeners = new Set<import('node:http').ServerResponse>();
+  const announce = (message: object) => {
+    const line = `data: ${JSON.stringify(message)}\n\n`;
+    for (const res of listeners) res.write(line);
+  };
+  app.get('/api/v1/events', (req, reply) => {
+    if (listeners.size >= 2000) return reply.code(503).send({ message: 'Busy' });
+    reply.hijack();
+    const res = reply.raw;
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no', // nginx must pass each message through at once
+      'Access-Control-Allow-Origin': (req.headers.origin as string) || '*',
+      Vary: 'Origin',
+    });
+    res.write('retry: 3000\n\n');
+    listeners.add(res);
+    const beat = setInterval(() => res.write(': \n\n'), 25_000);
+    req.raw.on('close', () => { clearInterval(beat); listeners.delete(res); });
   });
 
   const repo = userRepo || (() => {
@@ -435,7 +463,7 @@ export function buildServer(userRepo?: IUserRepository) {
         }
       : null;
 
-    return reply.send({
+    const body = JSON.stringify({
       reviewStats,
       progress: user.progress ?? emptyProgress(),
       gameFacts: gameFacts(rawGames, user.id),
@@ -454,6 +482,11 @@ export function buildServer(userRepo?: IUserRepository) {
       byCategory,
       games,
     });
+    // unchanged since the browser last fetched it: send nothing but a "not modified"
+    const etag = '"' + crypto.createHash('sha1').update(body).digest('base64url') + '"';
+    reply.header('ETag', etag).header('Cache-Control', 'no-cache');
+    if (req.headers['if-none-match'] === etag) return reply.code(304).send();
+    return reply.type('application/json; charset=utf-8').send(body);
   });
 
   app.put('/api/v1/users/:username', async (req, reply) => {
@@ -480,6 +513,7 @@ export function buildServer(userRepo?: IUserRepository) {
     const updated = (await repo.updateProfile?.(user.id, clean)) ?? user;
     // public fields only: the stored record also holds the password hash
     const { id, bio, avatarUrl, bannerUrl } = updated;
+    announce({ type: 'profile', username: updated.username });
     return reply.send({ user: { id, username: updated.username, bio, avatarUrl, bannerUrl } });
   });
 

@@ -251,7 +251,7 @@ function getSpeedBadge(timeControl: string, category?: string) {
 }
 
 import { getApiBaseUrl } from '../../../lib/config';
-import { fetchProfile, forgetProfile } from '../../../lib/profileCache';
+import { fetchProfile, forgetProfile, PROFILE_CHANGED } from '../../../lib/profileCache';
 
 // profiles already seen this visit: shown at once, then refreshed quietly
 const seenProfiles = new Map<string, any>();
@@ -300,6 +300,18 @@ export default function UserProfilePage() {
   const [reviewStats, setReviewStats] = useState<ReviewStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [bump, setBump] = useState(0);
+  // this player edited their profile: load the new one at once
+  useEffect(() => {
+    const on = (e: Event) => {
+      if ((e as CustomEvent<{ username: string }>).detail?.username?.toLowerCase() === username.toLowerCase()) {
+        seenProfiles.delete(username);
+        setBump((b) => b + 1);
+      }
+    };
+    window.addEventListener(PROFILE_CHANGED, on);
+    return () => window.removeEventListener(PROFILE_CHANGED, on);
+  }, [username]);
 
   const [activeTab, setActiveTab] = useState<'overview' | 'games' | 'stats'>('overview');
   const [gamesPage, setGamesPage] = useState(1);
@@ -361,7 +373,7 @@ export default function UserProfilePage() {
     return () => {
       isMounted = false;
     };
-  }, [username]);
+  }, [username, bump]);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();

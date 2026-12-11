@@ -24,7 +24,7 @@ export interface AuthUser {
 }
 
 import { getApiBaseUrl } from './config';
-import { fetchProfile } from './profileCache';
+import { fetchProfile, PROFILE_CHANGED } from './profileCache';
 
 const API_BASE = getApiBaseUrl();
 export const LOCAL_STORAGE_USER_KEY = 'schoolchess_authenticated_user_v1';
@@ -163,9 +163,20 @@ export function useAuth() {
       }
     };
 
+    // someone changed their profile: refresh ours if it was us (another device, or a moderator)
+    const handleProfile = (e: Event) => {
+      try {
+        const mine = JSON.parse(localStorage.getItem(LOCAL_STORAGE_USER_KEY) || 'null')?.username;
+        const who = (e as CustomEvent<{ username: string }>).detail?.username;
+        if (mine && who && mine.toLowerCase() === who.toLowerCase()) refreshUser();
+      } catch { /* ignore */ }
+    };
+
     window.addEventListener('schoolchess_user_updated', handleUpdate);
+    window.addEventListener(PROFILE_CHANGED, handleProfile);
     return () => {
       window.removeEventListener('schoolchess_user_updated', handleUpdate);
+      window.removeEventListener(PROFILE_CHANGED, handleProfile);
     };
   }, [refreshUser]);
 
