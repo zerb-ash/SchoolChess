@@ -106,7 +106,7 @@ export default function SpectatePage() {
     const ws = new WebSocket(getWsBaseUrl(), socketProtocols());
     wsRef.current = ws;
     let announcedOver = false;
-    ws.onopen = () => ws.send(JSON.stringify({ type: 'game:join', payload: { gameId } }));
+    ws.onopen = () => ws.send(JSON.stringify({ type: 'game:watch', payload: { gameId } }));
     ws.onmessage = (ev) => {
       let msg: { type: string; payload: any };
       try { msg = JSON.parse(ev.data); } catch { return; }

@@ -151,7 +151,9 @@ export function buildGameServer() {
           const msg = JSON.parse(rawData.toString());
 
           switch (msg.type) {
-            case 'game:join': {
+            case 'game:join':
+            case 'game:watch': {
+              const asWatcher = msg.type === 'game:watch';
               const parse = GameJoinSchema.safeParse(msg.payload);
               if (!parse.success) return;
               const { gameId } = parse.data;
@@ -182,11 +184,11 @@ export function buildGameServer() {
               }
 
               // a guest seat belongs to whoever first used it, proven by a secret only they hold
-              if (authenticatedUserId.startsWith('guest_') && !room.claimGuest(authenticatedUserId, guestKey)) {
+              if (!asWatcher && authenticatedUserId.startsWith('guest_') && !room.claimGuest(authenticatedUserId, guestKey)) {
                 authenticatedUserId = `guest_${randomUUID().slice(0, 12)}`;
               }
               if (joined.size >= 5 && !joined.has(gameId)) return;
-              if (!room.addSocket(socket, authenticatedUserId)) socket.close(1013, 'ROOM_FULL');
+              if (!room.addSocket(socket, authenticatedUserId, asWatcher)) socket.close(1013, 'ROOM_FULL');
               else joined.add(gameId);
               break;
             }
@@ -207,7 +209,7 @@ export function buildGameServer() {
               if (!parse.success) return;
 
               const room = joinedRoom(parse.data.gameId);
-              if (room) {
+              if (room && !room.isWatcher(socket)) {
                 room.handleDrawAction(authenticatedUserId, parse.data.action);
               }
               break;
@@ -218,7 +220,7 @@ export function buildGameServer() {
               if (!parse.success) return;
 
               const room = joinedRoom(parse.data.gameId);
-              if (room) {
+              if (room && !room.isWatcher(socket)) {
                 room.handleResign(authenticatedUserId);
               }
               break;

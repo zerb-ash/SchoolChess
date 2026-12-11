@@ -34,6 +34,7 @@ export class GameRoom {
   private moveNumber = 0;
   private idempotencyCache = new Set<string>();
   private sockets = new Map<WebSocket, string>(); // socket -> user id
+  private watchers = new Set<WebSocket>(); // sockets that joined only to watch, whoever they are signed in as
   private guestKeys = new Map<string, string>();
   private status: 'pending' | 'active' | 'completed' | 'aborted' = 'active';
   private drawOfferFrom: 'w' | 'b' | null = null;
@@ -168,7 +169,7 @@ export class GameRoom {
   /** Connections that are not one of the two players. */
   public spectatorCount(): number {
     let n = 0;
-    for (const id of this.sockets.values()) if (id !== this.white.id && id !== this.black.id) n++;
+    for (const [ws, id] of this.sockets) if (this.watchers.has(ws) || (id !== this.white.id && id !== this.black.id)) n++;
     return n;
   }
 
@@ -183,16 +184,18 @@ export class GameRoom {
   }
 
   /** Returns false when the room already has too many onlookers. */
-  public addSocket(ws: WebSocket, userId: string): boolean {
-    if (userId !== this.white.id && userId !== this.black.id && this.spectatorCount() >= MAX_SPECTATORS) return false;
+  public addSocket(ws: WebSocket, userId: string, asWatcher = false): boolean {
+    if ((asWatcher || (userId !== this.white.id && userId !== this.black.id)) && this.spectatorCount() >= MAX_SPECTATORS) return false;
     if (this.emptyRoomTimeout) {
       clearTimeout(this.emptyRoomTimeout);
       this.emptyRoomTimeout = null;
     }
 
     this.sockets.set(ws, userId);
-    const isWhiteMatch = userId === this.white.id;
-    const isBlackMatch = userId === this.black.id;
+    // someone watching on a phone while signed in as a player is a spectator, never the player
+    if (asWatcher) this.watchers.add(ws);
+    const isWhiteMatch = !asWatcher && userId === this.white.id;
+    const isBlackMatch = !asWatcher && userId === this.black.id;
 
     if (isWhiteMatch) {
       this.whiteConnected = true;
@@ -216,8 +219,10 @@ export class GameRoom {
 
   public removeSocket(ws: WebSocket): void {
     if (!this.sockets.delete(ws)) return;
+    this.watchers.delete(ws);
     // a player is gone only when none of their connections remain (they may have two tabs)
-    const present = new Set(this.sockets.values());
+    const present = new Set<string>();
+    for (const [sock, id] of this.sockets) if (!this.watchers.has(sock)) present.add(id);
     this.whiteConnected = this.whiteConnected && present.has(this.white.id);
     this.blackConnected = this.blackConnected && present.has(this.black.id);
 
@@ -240,7 +245,12 @@ export class GameRoom {
     // If both leave a game in progress the clock decides; calling it a draw would let a losing player escape.
   }
 
+  public isWatcher(ws: WebSocket): boolean {
+    return this.watchers.has(ws);
+  }
+
   public applyMove(userId: string, submission: MoveSubmission, clientWs: WebSocket): void {
+    if (this.watchers.has(clientWs)) return;
     if (this.status !== 'active') {
       this.sendTo(clientWs, {
         type: 'game:move_rejected',
@@ -545,6 +555,7 @@ export class GameRoom {
     this.clock.stop();
     this.abandonAt = null;
     this.sockets.clear();
+    this.watchers.clear();
   }
 }
 

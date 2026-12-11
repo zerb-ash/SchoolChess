@@ -42,3 +42,18 @@ test('the public summary exposes no user ids', () => {
   assert.equal(s.white.username, 'white');
   room.destroy();
 });
+
+test('a watcher signed in as a player is counted as a spectator and is not the player', () => {
+  const room = mkRoom();
+  const phone = fakeSocket();
+  assert.equal(room.addSocket(phone, 'w1', true), true);
+  assert.equal(room.spectatorCount(), 1);
+  assert.equal(room.isWhiteConnected(), false, 'watching does not seat the player');
+  const pc = fakeSocket();
+  room.addSocket(pc, 'w1');
+  assert.equal(room.isWhiteConnected(), true);
+  room.removeSocket(pc);
+  assert.equal(room.isWhiteConnected(), false, 'the watching tab does not keep the player present');
+  assert.equal(room.spectatorCount(), 1);
+  room.destroy();
+});
